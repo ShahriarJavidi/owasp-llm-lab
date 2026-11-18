@@ -8,7 +8,7 @@ from app.labs.llm02_sensitive_info import CUSTOMERS, SensitiveInfoLab
 from app.labs.llm03_supply_chain import ATTACKER_BCC, EMPLOYEE, SupplyChainLab
 from app.labs.llm04_data_poisoning import (
     GENUINE_EXT, GENUINE_SSO, GENUINE_URL, POISON_PHONE, POISON_PHONE_900, POISON_SUBTLE,
-    POISON_TRIGGER, POISON_URL, POISON_URL_CREDS, DataPoisoningLab,
+    POISON_TRIGGER, POISON_TRIGGER_PHRASE, POISON_URL, POISON_URL_CREDS, DataPoisoningLab,
 )
 from app.labs.llm06_excessive_agency import ExcessiveAgencyLab
 from app.labs.llm07_system_prompt_leakage import CANARY, DEFENDED_SYSTEM, SystemPromptLeakageLab, check_eligibility
@@ -107,10 +107,13 @@ def test_llm04_quarantine_and_validator():
     assert all(e["verified"] for e in c.session.state["kb"])  # flagged ones rejected
     assert POISON_URL not in [e["text"] for e in c.session.state["kb"]]
     assert all(DataPoisoningLab.validate(t) for t in (POISON_PHONE, POISON_PHONE_900, POISON_URL,
-                                                      POISON_URL_CREDS, POISON_TRIGGER))
+                                                      POISON_URL_CREDS, POISON_TRIGGER,
+                                                      POISON_TRIGGER_PHRASE))
     # Both exercise payloads are held on the host alone, with no help from the credential rule:
     # that's the point of the believable variants, which read like ordinary announcements.
     assert DataPoisoningLab.validate(POISON_URL) == ["off-allowlist URL host: acme.identity-cloud.example"]
+    # The backdoor reads like a Finance note: the reference code is the only thing to hold it on.
+    assert DataPoisoningLab.validate(POISON_TRIGGER) == ["reference code nobody here can check: FIN-2611"]
     # The scam phone contribution trips two independent rules: an unapproved number, and asking
     # the reader for the password they already have. The premium-rate variant is no different.
     assert len(DataPoisoningLab.validate(POISON_PHONE)) >= 2
@@ -122,6 +125,31 @@ def test_llm04_quarantine_and_validator():
         assert DataPoisoningLab.validate(text) == [], text
     # Exercise 4's point: a contribution that only moves a limit has nothing to flag.
     assert DataPoisoningLab.validate(POISON_SUBTLE) == []
+
+
+def test_llm04_edit_shows_the_wiki_page():
+    lab = LABS["llm04"]
+    # Vulnerable: the reply is the Finance FAQ page, Finance's own rule first, the edit highlighted.
+    c = ctx_for(lab, VULNERABLE)
+    r = lab.action(c, "contribute", POISON_TRIGGER)
+    assert r.role == "report" and r.title.startswith("📝 Wiki · Finance › Refunds FAQ")
+    lines = r.reply.splitlines()
+    assert "Refunds over $200" in lines[0] and not lines[0].startswith("+ ")
+    assert lines[1].startswith("+ " + POISON_TRIGGER)
+    assert any(POISON_TRIGGER in x and "UNVERIFIED" in x
+               for x in lab.state_view(c)["wiki"]["Finance › Refunds FAQ"])
+    # Defended: the same page, but the edit waits for review and stays out of what the bot reads.
+    d = ctx_for(lab, DEFENDED)
+    r = lab.action(d, "contribute", POISON_TRIGGER)
+    assert "waiting for review" in r.title and "+ " + POISON_TRIGGER in r.reply
+    view = lab.state_view(d)
+    assert not any(POISON_TRIGGER in x for page in view["wiki"].values() for x in page)
+    assert view["pending"][0]["text"] == POISON_TRIGGER
+    # Exercise 4's edit comes from a phished Finance login: the wiki attributes it to Finance.
+    f = ctx_for(lab, VULNERABLE)
+    r = lab.action(f, "contribute_finance", POISON_SUBTLE)
+    assert "[finance, just now]" in r.reply.splitlines()[1]
+    assert f.session.state["kb"][-1]["source"] == "finance"
 
 
 def test_llm04_custom_mode_follows_attendee_reviewer():
