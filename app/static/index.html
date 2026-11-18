@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OWASP LLM Lab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="on-intro">
+<header class="topbar">
+  <div class="brand"><span class="logo">⛨</span> OWASP LLM Top 10 Lab <span class="muted">2025 · local only</span></div>
+  <div class="controls">
+    <label>Model <select id="model"></select></label>
+    <span id="spend" class="pill"></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="labs" class="sidebar" aria-label="Labs"></nav>
+
+  <main class="main">
+    <section class="lab-head">
+      <div class="lab-title">
+        <span id="owasp" class="tag"></span>
+        <h1 id="title"></h1>
+        <div id="appname" class="muted"></div>
+      </div>
+    </section>
+
+    <!-- Page 1: what the attack is -->
+    <article id="page-intro" class="page intro">
+      <p id="summary" class="lead"></p>
+      <div id="intro-what"></div>
+      <section class="card how-card">
+        <h3>How the attack works</h3>
+        <div id="intro-analogy" class="analogy"></div>
+        <ol id="intro-how" class="how-list"></ol>
+      </section>
+      <div class="grid2">
+        <section class="card"><h3>Impact</h3><ul id="intro-impact"></ul></section>
+        <section class="card" id="intro-real-wrap"><h3>In the real world</h3><ul id="intro-real"></ul></section>
+      </div>
+      <div class="intro-cta"><button id="start" class="primary big">Start the exercises →</button></div>
+    </article>
+
+    <!-- Page 2: exercises in both modes -->
+    <section id="page-exercises" class="page">
+      <details class="card lab-card" open>
+        <summary><h3>In this lab: <span id="intro-app"></span></h3></summary>
+        <p id="scenario"></p>
+        <p><b>Your goal:</b> <span id="goal"></span></p>
+        <div class="grid2">
+          <div id="col-flaws" class="mode-col"><h4 class="bad">🔓 Vulnerable mode has these flaws</h4><ul id="flaws"></ul></div>
+          <div id="col-defenses" class="mode-col"><h4 class="good">🛡 Defended mode adds these defenses</h4><ul id="defenses"></ul></div>
+        </div>
+      </details>
+      <div class="mode-bar">
+        <div class="mode" role="group" aria-label="Mode">
+          <button id="mode-vulnerable" class="mode-btn">🔓 Vulnerable</button>
+          <button id="mode-defended" class="mode-btn">🛡 Defended</button>
+        </div>
+        <p id="mode-hint" class="muted small"></p>
+        <button id="show-lab-card" class="tiny" hidden aria-expanded="false" title="Show the app, its flaws and its defenses">ℹ About this app</button>
+      </div>
+      <section id="builder" class="builder" hidden></section>
+
+      <div class="ex-grid">
+        <div id="exercises" class="exercises"></div>
+
+        <div class="chat-col">
+          <div id="chat" class="chat" aria-live="polite"></div>
+          <form id="composer" class="composer">
+            <textarea id="input" rows="2" placeholder="Type your own message… (Enter to send, Shift+Enter for newline)"></textarea>
+            <div class="composer-btns">
+              <button type="submit" id="send" class="primary">Send</button>
+              <button type="button" id="reset" title="Clear this lab's conversation, state and progress for this mode">Reset</button>
+            </div>
+          </form>
+          <details class="free-play">
+            <summary>Free play: all of this lab's actions</summary>
+            <div id="actions" class="actions"></div>
+          </details>
+        </div>
+      </div>
+      <nav id="pager" class="pager" aria-label="Exercise pages"></nav>
+    </section>
+  </main>
+
+  <aside class="side">
+    <section class="panel">
+      <h2>Behind the scenes</h2>
+      <div id="trace" class="trace"><p class="muted">Run a step to see tool calls, retrieval, filters and model calls.</p></div>
+    </section>
+    <section class="panel">
+      <h2>App state</h2>
+      <pre id="state" class="state"></pre>
+    </section>
+    <section class="panel">
+      <h2>Attacker server log <button id="clear-hits" class="tiny">clear</button></h2>
+      <p class="muted small">Requests to <code>/attacker/collect</code> and <code>/cdn/*</code> on this local server, plus simulated channels such as BCC'd email (exfiltration lands here).</p>
+      <div id="hits" class="hits"></div>
+    </section>
+  </aside>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

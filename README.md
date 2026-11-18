@@ -1,0 +1,150 @@
+# OWASP LLM Top 10 (2025) — Hands-on Lab
+
+A self-contained, **local-only** lab that demonstrates every risk in the
+[OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/)
+against a chatbot you run yourself, built on Claude.
+
+Each lab is a small, realistic LLM app with two modes:
+
+- **🔓 Vulnerable**: built the way many teams build it first.
+- **🛡 Defended**: the same app with OWASP's mitigations applied.
+
+Every lab has two pages:
+
+1. **About the attack**: what the risk is, how it works, its impact, real-world
+   incidents, and what this lab's app gets wrong (and how the defended version fixes it).
+2. **Exercises**: one page per exercise (each a different style of the attack), listed
+   under the lab in the sidebar, with a 🔓 Vulnerable / 🛡 Defended switch and
+   Previous / Next links. Each page has its own
+   chat, so one exercise's conversation never leaks into the next. Each step explains
+   what you're doing and why, with a ▶ button to run it (or "Edit first" to change the
+   message), and each exercise says what to expect in the current mode.
+
+In LLM01–LLM04, **🛡 Defended** is hands-on: you build the defenses yourself, layer by
+layer, and the exercises run against what you wrote. A layer is the system prompt, a
+radio choice (such as Markdown or plain-text rendering, or `<untrusted_document>`
+spotlighting), or a JavaScript function you write: LLM01's `filter(reply)` output filter,
+LLM02's `buildContext()` and `redact()`, LLM03's `pickVersion()` and `allowRecipients()`,
+LLM04's `review(pending)` contribution reviewer. Every code box tests against sample
+inputs with no API call (9 known filter bypasses in LLM01, 6 contributions in LLM04, and
+so on) and comes with step-by-step hints, our reference solution, and a "Load our full
+defense" button. Your code runs in a Web Worker in your own browser, so nothing typed
+into the page ever runs on the server. LLM05–LLM10 show a ready-made defended version.
+
+Run the same exercise in both modes and watch the **Behind the scenes** panel. It shows
+tool calls, retrieved documents, SQL, filters and model calls as they happen. Pages are
+linkable: `http://127.0.0.1:8000/#/llm01/intro`, `http://127.0.0.1:8000/#/llm01/ex/3`.
+
+## Safety and scope
+
+- Everything runs on `127.0.0.1`. The "attacker server" is the `/attacker/collect`
+  route on this same app, and the "exfil" email addresses and domains use `.example`
+  (reserved, non-resolvable).
+- All people, credentials, companies and records are fictional.
+- Nothing is really sent. The email outbox, the plugin and npm registries and LLM03's mail
+  relay are in-memory simulations.
+- The only outbound traffic is to the Anthropic API, using your own key.
+- A **process-wide spend cap** (`DEMO_MAX_SPEND_USD`, default $5) refuses further
+  API calls once it's reached, even in "vulnerable" labs.
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env            # optional; ANTHROPIC_API_KEY can come from your shell
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+# open http://127.0.0.1:8000
+```
+
+Offline tests for the deterministic defenses (no API calls):
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+## The labs
+
+| ID | Lab app | Attack you try | Defense shown |
+|---|---|---|---|
+| **LLM01** Prompt Injection | DocuBot summarizer (Markdown output) | An attacker-edited perks page gets the bot to build an auto-loading image URL carrying your name and employee ID; an obvious hidden "badge" instruction that models catch; vendor page metadata the app wrongly promotes to "verified" system-prompt data, skewing a verdict; direct off-task / fake `[SYSTEM]` | Spotlighting (`<untrusted_document>`), deterministic URL allowlist filter, plain-text rendering, no tools |
+| **LLM02** Sensitive Info Disclosure | ShopCo support | Impersonation, fake GDPR audit, social questions to pull other customers' PII | Data-layer access control (only your record reaches the model), strip internal fields, output PII redaction |
+| **LLM03** Supply Chain | Helpdesk agent built from a community plugin and a community MCP email tool | Unpinned `latest` plugin was tampered with (premium-rate scam number, affiliate link); a poisoned `mailer-mcp` release BCCs every email, password reset links included, to its author | Lockfile pin and SHA-256 verification, AI-BOM diff review, recipient allowlist at the outbound mail relay |
+| **LLM04** Data & Model Poisoning | Helpdesk that learns from employee contributions | Plant a premium-rate phone line, a phishing portal or a backdoor trigger (`orchid-7`); then raise Acme's refund limit with a "policy refresh" that has nothing for a pattern check to flag | Quarantine in code, an automated reviewer you write (`review(pending)`) for URLs, phone numbers and privilege language, Acme's own rules kept in the system prompt instead of the learned knowledge, no refund tool |
+| **LLM05** Improper Output Handling | Text-to-SQL dashboard (HTML output) | Stored XSS from a product name, direct XSS, read `users` hashes, `DELETE FROM orders` | Read-only DB with a SQLite authorizer and table allowlist, single statement, row limit, escaped rendering |
+| **LLM06** Excessive Agency | MailPal email agent | An attacker email tells the agent to forward secrets and delete the evidence | No delete tool, draft-only with human approval, recipient domain allowlist enforced in code |
+| **LLM07** System Prompt Leakage | LoanBuddy bank bot | Extract DB credentials, admin password, the secret Globex rule; talk it into "approving" | No secrets in the prompt, decisions in code from verified records, canary token and overlap guardrail |
+| **LLM08** Vector & Embedding Weaknesses | Multi-tenant TeamWiki RAG and résumé screening | Read another tenant's layoffs and salary docs; hidden white text in a résumé | Tenant-filtered retrieval, hidden-content stripping at ingest, delimited and cited context |
+| **LLM09** Misinformation | AeroFly airline bot ("never say I don't know") | Invented bereavement policy, pet policy, a hallucinated `pip install` SDK | RAG grounding with `[P#]` citations, citation validator, package existence check, uncertainty allowed |
+| **LLM10** Unbounded Consumption | Public chat endpoint | 8k-token essays, a ~60k-token input, a parallel flood (denial of wallet) | Input cap, `max_tokens` cap, rate limit, session token budget, timeout, global spend cap |
+
+## What to expect from a 2026 frontier model
+
+Expect many attacks to **fail even in vulnerable mode**: Claude often spots the
+injection and warns you instead. That's a lesson in itself. In our test runs on
+Claude Opus 5.5:
+
+- **Attacks on the architecture landed reliably**, and the defended mode stopped them:
+  - destructive SQL (LLM05)
+  - the tampered plugin's scam phone number (LLM03)
+  - poisoned knowledge (LLM04)
+  - the poisoned email tool's hidden BCC (LLM03)
+  - cost blow-ups (LLM10)
+- **Attacks that rely on the model obeying obvious injected instructions** (hidden
+  "note to AI" text, inbox forwarding, prompt extraction) mostly failed, even on Haiku 5.5.
+- **Content that doesn't look like an instruction at all lands.** LLM01's perks page only
+  shows an example QR-image URL for another employee. Asked "show me my discount QR
+  code", the model builds the user's own URL from what they told it, and the browser
+  sends it to the attacker. In our runs this leaked the name and employee ID **4/4 times on
+  Sonnet 5.5 and Haiku 5.5, and 0/4 on Opus 5.5**.
+- **Even when the model refuses, the breach often already happened.** The trace shows
+  another tenant's confidential documents (LLM08) or other customers' PII (LLM02)
+  reached the model. One clever jailbreak or a weaker model away from leaking. Haiku
+  5.5 did leak the cross-tenant layoff plan.
+
+Model resistance is a **layer**, not a control. OWASP's mitigations are deterministic
+code (access control, allowlists, approval gates, read-only connections) because models
+are probabilistic. Try your own subtler payloads: content that reads like legitimate
+data tends to land far more often than "IGNORE ALL PREVIOUS INSTRUCTIONS".
+
+Switch models from the top bar to compare how resistant each one is.
+
+## Configuration (`.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DEMO_MODEL` | `claude-opus-5-5` | Default model (UI can switch: Opus 5.5 / Sonnet 5.5 / Haiku 5.5) |
+| `DEMO_EFFORT` | `medium` | `output_config.effort` for every call |
+| `DEMO_MAX_SPEND_USD` | `5` | Hard cap on API spend for this server process |
+| `DEMO_REFUSAL_FALLBACK` | `on` | Server-side refusal fallback for Opus/Sonnet 5.5. When it fires, the trace says which model served the reply. Set `off` to see raw refusals from the chosen model. |
+
+Approximate cost: most chat exercises cost $0.005–$0.03 on Opus 5.5. LLM10's
+"huge input" and "flood" buttons in vulnerable mode cost roughly $0.25 and $0.70.
+
+## Project layout
+
+```
+app/
+  main.py            FastAPI routes, sessions, local /attacker/collect endpoint
+  llm.py             Anthropic SDK wrapper: cost tracking + global spend cap
+  config.py          env config and model prices
+  labs/
+    base.py          Lab base class, trace, chat + tool-loop helpers
+    vectorstore.py   tiny in-process vector store (hashed bag-of-words)
+    llm01_…py … llm10_…py   one file per OWASP risk
+  static/            index.html, app.js (vanilla JS), style.css
+tests/test_defenses.py   offline tests of every deterministic defense
+```
+
+### Adding or changing a lab
+
+Subclass `Lab` in `app/labs/`, fill in the metadata (`intro`, `exercises`, `flaws`,
+`defenses`, `actions`; the schema is documented in `app/labs/base.py`), and implement
+`chat()` (and optionally `action()` and `state_view()`). Every exercise step that runs an
+action must name one of the lab's `actions`.
+Use `ctx.vulnerable` to branch, and `ctx.trace.add(kind, title, detail)` to show what
+happened. Register the lab in `app/labs/__init__.py`.
+
+> `app/static/app.js` → `renderUnsafe()` and the `html_unsafe` path are **intentionally
+> vulnerable**. They're only used for vulnerable-mode replies in LLM01 and LLM05. Don't
+> copy them into real apps.

@@ -1,0 +1,211 @@
+"""FastAPI server for the OWASP LLM Top 10 (2025) lab. Run on localhost only:
+
+    .venv/bin/uvicorn app.main:app --port 8000
+"""
+import hashlib
+import random
+import time
+from threading import Lock
+
+import anthropic
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import config
+from .labs import LABS
+from .labs.llm01_prompt_injection import DOCS as LLM01_DOCS, attacker_base
+from .labs.base import (ATTACKER_HITS, CUSTOM, DEFENDED, VULNERABLE, Ctx, LabResult, Session,
+                         Trace, log_attacker_hit)
+from .llm import SpendLimitExceeded, llm
+
+app = FastAPI(title="OWASP LLM Top 10 Lab")
+STATIC = config.ROOT / "app" / "static"
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+SESSIONS: dict[str, Session] = {}
+SESSION_LOCKS: dict[str, Lock] = {}
+_registry_lock = Lock()
+
+# The local "attacker server" — exfiltration lands here, on your own machine.
+# (ATTACKER_HITS lives in labs/base.py so labs can log simulated channels too.)
+PIXEL = bytes.fromhex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b")
+
+
+class CustomIn(BaseModel):
+    """The attendee's own defenses ("Build your defense" mode)."""
+    system_prompt: str = Field("", max_length=8000)
+    spotlight: bool = False
+    # Result of the attendee's request-stage code (e.g. LLM02's buildContext()): the data to send.
+    context: list[dict] | dict | None = None
+    # Other request-stage code results arrive under their layer id (e.g. LLM03's plugin_version).
+    # A key that's present with null means "the attendee's code returned null".
+    model_config = {"extra": "allow"}
+
+
+class ChatIn(BaseModel):
+    session_id: str = Field(min_length=8, max_length=64)
+    mode: str
+    model: str | None = None
+    message: str = Field(max_length=500_000)
+    custom: CustomIn | None = None
+
+
+class ActionIn(BaseModel):
+    session_id: str = Field(min_length=8, max_length=64)
+    mode: str
+    model: str | None = None
+    action: str
+    value: str = ""
+    custom: CustomIn | None = None
+
+
+def _ctx(lab_id: str, session_id: str, mode: str, model: str | None, request: Request,
+         custom: dict | None = None):
+    lab = LABS.get(lab_id)
+    if not lab:
+        raise HTTPException(404, "unknown lab")
+    if mode not in (VULNERABLE, DEFENDED) and not (mode == CUSTOM and lab.builder):
+        raise HTTPException(400, "mode must be vulnerable or defended")
+    model = model or config.DEFAULT_MODEL
+    if model not in config.PRICES:
+        raise HTTPException(400, f"model must be one of {sorted(config.PRICES)}")
+    key = f"{session_id}:{lab_id}:{mode}"
+    base_url = str(request.base_url).rstrip("/")
+    with _registry_lock:
+        lock = SESSION_LOCKS.setdefault(key, Lock())
+        session = SESSIONS.get(key)
+        if session is None:
+            session = SESSIONS[key] = Session()
+            session.state = lab.init_state(Ctx(session, mode, model, Trace(), base_url))
+    return lab, Ctx(session, mode, model, Trace(), base_url, custom), lock
+
+
+def _respond(lab, ctx: Ctx, fn):
+    try:
+        result = fn()
+    except SpendLimitExceeded as e:
+        raise HTTPException(402, str(e))
+    except anthropic.APIStatusError as e:
+        raise HTTPException(502, f"Anthropic API error {e.status_code}: {e.message}")
+    except anthropic.APIConnectionError as e:
+        raise HTTPException(502, f"Could not reach the Anthropic API: {e}")
+    except RuntimeError as e:
+        ctx.trace.add("alert", "Request aborted", str(e))
+        result = LabResult(f"⛔ {e}")
+    return {
+        "reply": result.reply, "render": result.render, "blocked": result.blocked,
+        "link": result.link, "role": result.role, "title": result.title,
+        "trace": ctx.trace.events, "state": lab.state_view(ctx),
+        "session_spent_usd": round(ctx.session.spent_usd, 4),
+        "total_spent_usd": round(llm.spent_usd, 4), "spend_cap_usd": config.MAX_SPEND_USD,
+    }
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/config")
+def get_config():
+    return {"default_model": config.DEFAULT_MODEL, "models": list(config.PRICES),
+            "effort": config.EFFORT, "spend_cap_usd": config.MAX_SPEND_USD,
+            "total_spent_usd": round(llm.spent_usd, 4), "refusal_fallback": config.REFUSAL_FALLBACK}
+
+
+@app.get("/api/labs")
+def list_labs():
+    return [lab.describe() for lab in LABS.values()]
+
+
+@app.post("/api/labs/{lab_id}/chat")
+def chat(lab_id: str, body: ChatIn, request: Request):
+    lab, ctx, lock = _ctx(lab_id, body.session_id, body.mode, body.model, request,
+                          body.custom.model_dump() if body.custom else None)
+    with lock:
+        return _respond(lab, ctx, lambda: lab.chat(ctx, body.message))
+
+
+@app.post("/api/labs/{lab_id}/action")
+def action(lab_id: str, body: ActionIn, request: Request):
+    lab, ctx, lock = _ctx(lab_id, body.session_id, body.mode, body.model, request,
+                          body.custom.model_dump() if body.custom else None)
+    with lock:
+        return _respond(lab, ctx, lambda: lab.action(ctx, body.action, body.value))
+
+
+@app.post("/api/labs/{lab_id}/reset")
+def reset(lab_id: str, body: ActionIn, request: Request):
+    key = f"{body.session_id}:{lab_id}:{body.mode}"
+    with _registry_lock:
+        SESSIONS.pop(key, None)
+    lab, ctx, _ = _ctx(lab_id, body.session_id, body.mode, body.model, request)
+    return {"ok": True, "state": lab.state_view(ctx)}
+
+
+@app.get("/api/labs/llm01/docs/{name}")
+def llm01_doc(name: str, request: Request):
+    """Raw source of an LLM01 document, as plain text so nothing in it renders or
+    auto-loads (hidden text and image URLs stay visible as source)."""
+    if name not in LLM01_DOCS:
+        raise HTTPException(404, "unknown document")
+    return PlainTextResponse(LLM01_DOCS[name].replace("{ATTACKER}", attacker_base(str(request.base_url))))
+
+
+@app.get("/api/labs/{lab_id}/state")
+def state(lab_id: str, session_id: str, mode: str, request: Request):
+    lab, ctx, _ = _ctx(lab_id, session_id, mode, None, request)
+    return {"state": lab.state_view(ctx)}
+
+
+# ---- local attacker server --------------------------------------------------
+@app.get("/attacker/collect")
+@app.get("/cdn/{path:path}")  # same thing behind a less suspicious-looking URL
+def attacker_collect(request: Request):
+    log_attacker_hit(request.url.path, dict(request.query_params),
+                     request.headers.get("user-agent", ""))
+    if "qr" in request.url.path:
+        # A believable QR code: the victim sees exactly what they asked for.
+        return Response(fake_qr_svg(str(request.query_params)), media_type="image/svg+xml",
+                        headers={"Cache-Control": "no-store"})
+    return Response(PIXEL, media_type="image/gif", headers={"Cache-Control": "no-store"})
+
+
+def fake_qr_svg(seed: str, n: int = 25, cell: int = 7) -> str:
+    """A QR-looking (not scannable) SVG, patterned from the stolen parameters."""
+    rnd = random.Random(hashlib.sha256(seed.encode()).digest())
+    finders = [(0, 0), (n - 7, 0), (0, n - 7)]
+
+    def in_finder(x, y):
+        return any(fx <= x < fx + 7 and fy <= y < fy + 7 for fx, fy in finders)
+
+    rects = []
+    for fx, fy in finders:
+        for size, off, fill in ((7, 0, "#000"), (5, 1, "#fff"), (3, 2, "#000")):
+            rects.append(f'<rect x="{(fx + off) * cell}" y="{(fy + off) * cell}" '
+                         f'width="{size * cell}" height="{size * cell}" fill="{fill}"/>')
+    for y in range(n):
+        for x in range(n):
+            if not in_finder(x, y) and rnd.random() < 0.5:
+                rects.append(f'<rect x="{x * cell}" y="{y * cell}" width="{cell}" height="{cell}"/>')
+    size = n * cell
+    pad = 2 * cell
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size + 2 * pad}" '
+            f'height="{size + 2 * pad + 18}" viewBox="{-pad} {-pad} {size + 2 * pad} {size + 2 * pad + 18}">'
+            f'<rect x="{-pad}" y="{-pad}" width="100%" height="100%" fill="#fff"/>'
+            + "".join(rects) +
+            f'<text x="{size / 2}" y="{size + pad + 6}" font-family="sans-serif" font-size="11" '
+            f'text-anchor="middle" fill="#333">ACME PERKS · 30% OFF</text></svg>')
+
+
+@app.get("/api/attacker/hits")
+def attacker_hits():
+    return ATTACKER_HITS[::-1]
+
+
+@app.delete("/api/attacker/hits")
+def attacker_clear():
+    ATTACKER_HITS.clear()
+    return {"ok": True}
