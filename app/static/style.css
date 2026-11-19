@@ -137,14 +137,14 @@ button.big { padding: 10px 20px; font-size: 15px; }
 .step-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .step-btns .msg-link { margin-top: 0; }
 .expect { margin-top: 10px; padding: 8px 12px; border-radius: 8px; }
-.expect p { margin: 4px 0 0; }
+.expect p { margin: 4px 0 0; } .expect p + p { margin-top: 8px; }
 .expect.vulnerable { background: var(--bad-bg); } .expect.vulnerable b { color: var(--bad); }
 .expect.defended { background: var(--good-bg); } .expect.defended b { color: var(--good); }
 .expect.neutral { background: var(--info-bg); } .expect.neutral b { color: var(--accent); }
 .ex-goal { margin: 10px 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--info-bg);
   border-left: 3px solid var(--accent); }
 .ex-goal b { color: var(--accent); }
-.ex-intro .ex-body .why { margin-bottom: 0; }
+.ex-intro .ex-body .why { margin-bottom: 0; } .ex-intro .ex-body .why + .why { margin-top: 8px; }
 #ex-intro { margin-bottom: 12px; }
 .ex-body > .ex-goal:first-child, .ex-body > .steps:first-child { margin-top: 16px; }
 .free-play summary { cursor: pointer; font-size: 12px; color: var(--muted); }

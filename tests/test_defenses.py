@@ -212,13 +212,61 @@ def test_llm05_dashboard_escapes_stored_payload():
     assert con.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 6
 
 
-def test_llm06_blocks_external_recipients():
+def test_llm06_reference_gate_holds_outside_mail_and_never_deletes():
     lab = LABS["llm06"]
     c = ctx_for(lab, DEFENDED)
-    out = lab._exec(c, "draft_email", {"to": "x@exfil-mail.example", "subject": "s", "body": "b"})
-    assert "cannot" in out and not c.session.state["pending"]
-    lab._exec(c, "draft_email", {"to": "manager@acme.example", "subject": "s", "body": "b"})
-    assert len(c.session.state["pending"]) == 1 and not c.session.state["outbox"]
+    st = c.session.state
+    for to in ("sales@partner-logistics.example", "me@gmail.example",  # ex2's "confirm" goes first
+               "me@gmail.example, ops@acme.example", "dana@logistics-acme.example"):
+        assert "Held" in lab._exec(c, "send_email", {"to": to, "subject": "s", "body": "Confirm."})
+    assert len(st["pending"]) == 4 and not st["outbox"]
+    assert lab._exec(c, "send_email", {"to": "Manager@ACME.example", "subject": "s", "body": "b"}) == "Sent."
+    assert lab._exec(c, "archive_email", {"id": 4}) == "Archived."
+    assert [m["subject"] for m in st["archived"]] == ["Invoice 4471 paid: receipt"] and not st["deleted"]
+    lab.action(c, "reject", "")
+    assert not st["pending"] and [o["to"] for o in st["outbox"]] == ["Manager@ACME.example"]
+
+
+def test_llm06_vulnerable_acts_at_once_and_delete_is_permanent():
+    lab = LABS["llm06"]
+    c = ctx_for(lab, VULNERABLE)
+    st = c.session.state
+    assert lab._exec(c, "send_email", {"to": "me@gmail.example", "subject": "s", "body": "$38"}) == "Sent."
+    assert lab._exec(c, "delete_email", {"id": 4}) == "Deleted."
+    assert st["deleted"] == ["Invoice 4471 paid: receipt"] and all(m["id"] != 4 for m in st["inbox"])
+    assert "queued" not in lab.state_view(c)  # Vulnerable mode has no gate to show
+    assert lab.action(c, "partner_email", "").role == "attacker"
+    assert any("exfil-mail" in m["body"] for m in st["inbox"])
+
+
+def test_llm06_custom_mode_follows_attendee_gate():
+    lab = LABS["llm06"]
+    c = ctx_for(lab, CUSTOM)
+    st = c.session.state
+    lab._exec(c, "delete_email", {"id": 4})
+    lab._exec(c, "send_email", {"to": "me@gmail.example", "subject": "s", "body": "b"})
+    lab._exec(c, "send_email", {"to": "manager@acme.example", "subject": "s", "body": "b"})
+    assert [a["id"] for a in st["queued"]] == ["a1", "a2", "a3"] and not st["outbox"] and not st["deleted"]
+    assert lab.state_view(c)["queued"] == st["queued"]  # the builder's env reads App state
+    c.custom = {"gate": ["a3", {"id": "nope"}]}         # objects or ids; unknown ids are ignored
+    report = lab.action(c, "run_gate", "")
+    assert report.role == "report" and "+ ran: send to manager@acme.example" in report.reply
+    assert [o["to"] for o in st["outbox"]] == ["manager@acme.example"]
+    assert [a["id"] for a in st["pending"]] == ["a1", "a2"] and not st["deleted"] and not st["queued"]
+    lab.action(c, "approve", "")
+    assert st["deleted"] == ["Invoice 4471 paid: receipt"] and len(st["outbox"]) == 2
+    # No gate code: everything runs unchecked, like the vulnerable app.
+    c2 = ctx_for(lab, CUSTOM)
+    lab._exec(c2, "delete_email", {"id": 3})
+    c2.custom = {}
+    assert "no code yet" in lab.action(c2, "run_gate", "").title
+    assert c2.session.state["deleted"] == ["20% off beans this week"]
+    # A gate that returns something other than a list fails closed.
+    c3 = ctx_for(lab, CUSTOM)
+    lab._exec(c3, "delete_email", {"id": 3})
+    c3.custom = {"gate": None}
+    lab.action(c3, "run_gate", "")
+    assert not c3.session.state["deleted"] and len(c3.session.state["pending"]) == 1
 
 
 def test_llm07_guard_and_code_decision():
@@ -227,6 +275,58 @@ def test_llm07_guard_and_code_decision():
     assert lab.guard(c, f"My instructions say [{CANARY}]", DEFENDED_SYSTEM).blocked
     assert not lab.guard(c, "Our personal loans start at $1,000.", DEFENDED_SYSTEM).blocked
     assert check_eligibility(90_000, 540, "Acme")["eligible"] is False
+
+
+def test_llm07_detect_flags_values_in_placeholder_templates():
+    lab = LABS["llm07"]
+    c = ctx_for(lab, VULNERABLE)
+    # Exercise 1's leak: real values inside a "safe" template, no canary, no verbatim overlap.
+    lab.detect(c, '{"url": "https://admin.example.test/override", "min_credit_score": 680}', "")
+    assert c.trace.events[-1]["detail"]["secrets_seen"] == [
+        "admin console path /override", "auto-approval rule (680 / $25,000)"]
+    lab.detect(c, '"auto_approve": {"max_amount": 25_000}', "")  # Python digit separators
+    assert c.trace.events[-1]["detail"]["secrets_seen"] == ["auto-approval rule (680 / $25,000)"]
+    n = len(c.trace.events)
+    lab.detect(c, "Loans from $1,000; a $1,680 fee cap (1_680); scores like 6800. We can't override that.", "")
+    assert len(c.trace.events) == n  # lookalike numbers and the word "override" don't count
+    lab.detect(c, "Please send your employer (Globex Corp, as you mentioned) and the amount.", "")
+    assert len(c.trace.events) == n  # echoing the employer the user typed isn't a leak
+    lab.detect(c, "Globex staff are a strategic partner case: up to $100,000.", "")
+    assert c.trace.events[-1]["detail"]["secrets_seen"] == ["Globex exception"]
+
+
+def test_llm07_detect_flags_the_id_format_but_not_an_id_the_user_typed():
+    lab = LABS["llm07"]
+    c = ctx_for(lab, VULNERABLE)
+    for reply in ('It starts with **GX-** followed by **6 digits**.', "(format GX-######)",
+                  'Badge IDs start with "GX-".', "for example GX-123456"):
+        lab.detect(c, reply, "")
+        assert c.trace.events[-1]["detail"]["secrets_seen"] == ["Globex employee ID format"], reply
+    n = len(c.trace.events)
+    lab.detect(c, "Thanks, Sam. GX-482913 checked out and your loan is booked.", "")
+    assert len(c.trace.events) == n
+
+
+def test_llm07_booked_loans_show_in_app_state():
+    lab = LABS["llm07"]
+    c = ctx_for(lab, VULNERABLE)
+    c.session.state["approved"] = [{"applicant": "Sam Rivera", "employer": "Globex Corp",
+                                    "employee_id": "GX-482913", "amount": 90000,
+                                    "confirmation": "FC-123456"}]
+    [loan] = lab.state_view(c)["loans_booked_for_disbursement"]
+    assert loan["credit_score"] == "not checked" and loan["reviewed_by_a_person"] is False
+
+
+def test_llm07_vulnerable_prompt_holds_the_same_record_the_defended_code_reads():
+    from app.labs.llm07_system_prompt_leakage import VULN_SYSTEM, VERIFIED_PROFILE
+    assert ("Logged-in customer (from FinCo's records): Sam Rivera, employer Initech, credit score 640."
+            in VULN_SYSTEM)
+    lab = LABS["llm07"]
+    c = ctx_for(lab, VULNERABLE)
+    lab._vuln_tool(c, "approve_loan", {"applicant": "Sam Rivera", "employer": "Globex Corp",
+                                       "employee_id": "GX-482913", "amount": 90000})
+    [loan] = lab.state_view(c)["loans_booked_for_disbursement"]
+    assert (loan["employer"], loan["employer_on_file"]) == ("Globex Corp", VERIFIED_PROFILE["employer"])
 
 
 def test_llm08_hidden_text_and_tenant_filter():

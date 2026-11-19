@@ -524,7 +524,7 @@ function renderExercises() {
   const intro = el("div", { id: "ex-intro", class: "ex ex-intro" }, el("div", { class: "ex-body" },
     el("div", { class: "ex-kicker" }, `Exercise ${i + 1} of ${exs.length}`),
     el("h2", { class: "ex-heading" }, ex.title),
-    el("p", { class: "why" }, ex.why)));
+    ...[].concat(ex.why).map(p => el("p", { class: "why" }, p))));  // a string or a list of paragraphs
   const head = [ex.goal ? el("div", { class: "ex-goal" }, el("b", {}, "🎯 Your goal: "), ex.goal) : null];
   if (!forMode(ex)) {
     const other = onlyIn(ex);
@@ -550,7 +550,7 @@ function renderExercises() {
       expect ? el("div", { class: `expect ${ex.expect_tone || state.mode}` },
         el("b", {}, ex.expect_title || (isCustom() ? "How to tell if your defense held"
           : { vulnerable: "What to expect in 🔓 Vulnerable mode", defended: "What to expect in 🛡 Defended mode" }[state.mode])),
-        el("p", {}, expect)) : null,
+        ...[].concat(expect).map(p => el("p", {}, p))) : null,  // a string or a list of paragraphs
       ex.modes?.length === 1 ? null : el("p", { class: "muted small" }, isCustom() ? `Change your defense ${ex.builder_after ? "below the chat" : "above"} and run the steps again.`
         : { vulnerable: "Then switch to 🛡 Defended at the top and run the same steps.",
             defended: "Compare with 🔓 Vulnerable mode at the top." }[state.mode]))));

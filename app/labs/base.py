@@ -99,7 +99,8 @@ class Lab:
     #   "how": [{"name", "explain", "example"}], "impact": [bullets], "real_world": [bullets]}
     intro: dict = {}
     # Exercise page: [{"title", "why", "steps": [{"do", "explain", "prompt"} or
-    #   {"do", "explain", "action", "value"}], "vulnerable": expected, "defended": expected,
+    #   {"do", "explain", "action", "value"}], "vulnerable": expected, "defended": expected
+    #   ("why", "vulnerable" and "defended" can each be a string or a list of paragraphs),
     #   "modes"?: [...], "tools"?: [optional unnumbered widgets, shaped like a step]}]
     #   A step or a tools widget with "modes": [...] shows only in those modes.
     exercises: list[dict] = []

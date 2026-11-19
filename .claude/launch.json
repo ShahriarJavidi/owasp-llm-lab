@@ -4,8 +4,36 @@
     {
       "name": "lab-8001",
       "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
-      "runtimeArgs": ["app.main:app", "--host", "127.0.0.1", "--port", "8001", "--reload"],
+      "runtimeArgs": [
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8001",
+        "--reload"
+      ],
       "port": 8001
+    },
+    {
+      "name": "lab-8002-measure",
+      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeArgs": [
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8002",
+        "--reload",
+        "--reload-dir",
+        "app/labs",
+        "--reload-include",
+        "llm06_*.py",
+        "--reload-exclude",
+        "llm0[1-57-9]_*.py",
+        "--reload-exclude",
+        "llm10_*.py"
+      ],
+      "port": 8002
     }
   ]
 }
