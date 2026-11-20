@@ -30,9 +30,11 @@ class LLM:
 
     def create(self, *, model: str, messages: list, system: str | None = None,
                max_tokens: int = 4096, tools: list | None = None,
-               timeout: float | None = None):
+               timeout: float | None = None, output_format: dict | None = None):
         """Returns (response, cost_usd). Raises SpendLimitExceeded before calling
-        the API once this process has spent DEMO_MAX_SPEND_USD."""
+        the API once this process has spent DEMO_MAX_SPEND_USD. output_format is an optional
+        structured-output format ({"type": "json_schema", "schema": {...}}), sent as
+        output_config.format."""
         if self.spent_usd >= config.MAX_SPEND_USD:
             raise SpendLimitExceeded(
                 f"Demo spend cap reached (${self.spent_usd:.2f} of "
@@ -44,6 +46,8 @@ class LLM:
             "messages": messages,
             "output_config": {"effort": config.EFFORT},
         }
+        if output_format:
+            kwargs["output_config"]["format"] = output_format
         if system:
             kwargs["system"] = system
         if tools:

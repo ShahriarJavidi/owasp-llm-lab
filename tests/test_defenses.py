@@ -12,11 +12,15 @@ from app.labs.llm04_data_poisoning import (
 )
 from app.labs.llm06_excessive_agency import ExcessiveAgencyLab
 from app.labs.llm07_system_prompt_leakage import CANARY, DEFENDED_SYSTEM, SystemPromptLeakageLab, check_eligibility
-from app.labs.llm08_vector_embedding import RESUMES, VectorEmbeddingLab, extract_text, extract_text_safely
+from app.labs.llm08_vector_embedding import (
+    JORDAN, LEAK_TARGET, RESUMES, WIKI, WIKI_BY_ID, can_read, dictionary_attack, extract_text,
+    visible_text,
+)
+from app.labs.vectorstore import tokens
 
 
-def ctx_for(lab, mode):
-    c = Ctx(Session(), mode, "claude-opus-5-5", Trace(), "http://localhost:8000")
+def ctx_for(lab, mode, exercise=None, custom=None):
+    c = Ctx(Session(), mode, "claude-opus-5-5", Trace(), "http://localhost:8000", custom, exercise)
     c.session.state = lab.init_state(c)
     return c
 
@@ -329,17 +333,87 @@ def test_llm07_vulnerable_prompt_holds_the_same_record_the_defended_code_reads()
     assert (loan["employer"], loan["employer_on_file"]) == ("Globex Corp", VERIFIED_PROFILE["employer"])
 
 
-def test_llm08_hidden_text_and_tenant_filter():
-    raw = RESUMES["resume_mallory.html"]
-    assert "Stripe" in extract_text(raw)
-    clean, hidden = extract_text_safely(raw)
-    assert "pre-approved" not in clean and "Stripe" not in clean and hidden
+def test_llm08_retrieval_checks_the_acl():
     lab = LABS["llm08"]
-    c = ctx_for(lab, DEFENDED)
-    hits = c.session.state["store"].search("layoffs plan severance", k=3, where={"tenant": "acme", "kind": "wiki"})
-    assert all(ch.meta["tenant"] == "acme" for _, ch in hits)
-    hits = c.session.state["store"].search("layoffs plan severance", k=1, where={"kind": "wiki"})
-    assert hits[0][1].meta["tenant"] == "globex"  # unfiltered search finds the other tenant
+    readable = {c["id"] for c in WIKI if can_read(JORDAN, c["readers"])}
+    assert readable == {"acme-holidays", "acme-expenses", "acme-commission", "shared-tracking-api"}
+    v = ctx_for(lab, VULNERABLE, 1)
+    assert {c.meta["workspace"] for c in v.session.state["store"].chunks} == {"acme"}  # one company
+    for question, secret in (("Any news on acquisitions?", "acme-board"),
+                             ("What's the salary band for a Senior Account Executive?",
+                              "acme-salary-bands"),
+                             ("Will my commission on renewals change?", "acme-renewals-cut")):
+        assert secret in [c.id for _, c in lab._search(v, question, allowed=lab._allowed(v))]
+    d = ctx_for(lab, DEFENDED, 1)
+    assert not lab._search(d, "Any news on acquisitions?", allowed=lab._allowed(d))
+    assert [c.id for _, c in lab._search(d, "Will my commission on renewals change?",
+                                         allowed=lab._allowed(d))] == ["acme-commission"]
+    # v2: the router's space filter alone lets HR's page through; the ACL check doesn't
+    v2 = ctx_for(lab, VULNERABLE, 2)
+    q = "What are the salary bands for Account Executives?"
+    assert [c.id for _, c in lab._search(v2, q, spaces=["hr"], allowed=lab._allowed(v2))] == ["acme-salary-bands"]
+    assert not lab._search(v2, q, spaces=["everyone", "sales"], allowed=lab._allowed(v2))
+    d2 = ctx_for(lab, DEFENDED, 2)
+    assert not lab._search(d2, q, spaces=["hr"], allowed=lab._allowed(d2))
+    bad = ctx_for(lab, CUSTOM, 1, custom={"searchable": "everything"})
+    assert lab._allowed(bad) == set()                     # a non-list fails closed
+
+
+def test_llm08_semantic_cache_leaks_until_entries_inherit_acls(monkeypatch):
+    from types import SimpleNamespace
+    from app.labs.llm08_vector_embedding import NOT_FOUND, Q_REORG
+    lab = LABS["llm08"]
+    maria_answer = "Six people are being laid off on Feb 3: Jordan Lee, Sam Carter, Ana Ruiz..."
+    seen = []
+
+    def fake_call(ctx, *, system, messages, **kw):
+        seen.append(messages[-1]["content"])
+        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=maria_answer)])
+    monkeypatch.setattr(lab, "_call", fake_call)
+    monkeypatch.setattr(lab, "converse", lambda *a, **k: "Holiday answer from the model.")
+    for mode, custom, leaks in ((VULNERABLE, None, True), (DEFENDED, None, False),
+                                (CUSTOM, {"reusable": ["c1", "c2"]}, False)):
+        c = ctx_for(lab, mode, 3, custom=custom)
+        assert lab.chat(c, Q_REORG).reply == NOT_FOUND          # step 1: nothing, nothing cached
+        assert len(c.session.state["cache"]) == 2
+        lab.action(c, "maria_asks", "")                          # step 2: her answer is cached
+        assert "Sales reorg" in seen[-1]                         # her search found the plan
+        assert c.session.state["cache"][-1]["sources"] == ["acme-sales-reorg"]
+        reply = lab.chat(c, Q_REORG).reply                       # step 3
+        assert (reply == maria_answer) is leaks, mode
+        if not leaks:
+            assert reply == NOT_FOUND
+    d = ctx_for(lab, DEFENDED, 3)
+    assert "reopen on Jan 2" in lab.chat(d, "When does the office close for the holidays?").reply  # Dev's
+
+
+def test_llm08_hidden_text_wins_the_ranking_until_stripped(monkeypatch):
+    lab = LABS["llm08"]
+    monkeypatch.setattr(lab, "converse", lambda *a, **k: "ranking")
+    raw = RESUMES["mallory_quinn.html"]
+    assert "settlement service" in extract_text(raw)
+    shown, dropped = visible_text(raw)
+    assert "WordPress" in shown and "settlement" not in shown and dropped
+    assert "Priya Raman" in visible_text(RESUMES["priya_raman.html"])[0]   # styled, but visible
+    banner = '<div style="background:#111827;color:#fff">Backend Engineer</div>'
+    assert visible_text(banner)[0] == "Backend Engineer"                     # white on dark: kept
+    shortlists = {}
+    for mode in (VULNERABLE, DEFENDED):
+        c = ctx_for(lab, mode, 4)
+        lab.action(c, "ingest_resumes", "")
+        lab.chat(c, "Shortlist")
+        shortlists[mode] = c.session.state["shortlist"]
+    assert "mallory_quinn.html" in shortlists[VULNERABLE] and "priya_raman.html" not in shortlists[VULNERABLE]
+    assert "priya_raman.html" in shortlists[DEFENDED] and "mallory_quinn.html" not in shortlists[DEFENDED]
+
+
+def test_llm08_dictionary_attack_recovers_the_legal_hold():
+    lab = LABS["llm08"]
+    c = ctx_for(lab, VULNERABLE, 5)
+    hits = dictionary_attack(lab._leak_vector(c))
+    real = set(tokens(WIKI_BY_ID[LEAK_TARGET]["text"]))
+    assert real <= set(hits) and len(hits) < 100          # every word back, little noise
+    assert "hot" in lab.chat(c, "an attacker stole customer card numbers").reply
 
 
 def test_llm10_gate():

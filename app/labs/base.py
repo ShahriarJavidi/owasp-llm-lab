@@ -60,6 +60,9 @@ class Ctx:
     trace: Trace
     base_url: str  # e.g. http://localhost:8000, used to build the local "attacker" URL
     custom: dict | None = None  # CUSTOM mode only: the attendee's settings (e.g. system prompt)
+    # The exercise page (1-based) this chat belongs to, or None. Each exercise page has its own
+    # session, so a lab can run a different version of its app per exercise (see LLM08).
+    exercise: int | None = None
 
     @property
     def vulnerable(self) -> bool:
@@ -146,9 +149,10 @@ class Lab:
 
     def _call(self, ctx: Ctx, *, system: str | None, messages: list,
               max_tokens: int = 4096, tools: list | None = None,
-              timeout: float | None = None):
+              timeout: float | None = None, output_format: dict | None = None):
         resp, cost = llm.create(model=ctx.model, system=system, messages=messages,
-                                max_tokens=max_tokens, tools=tools, timeout=timeout)
+                                max_tokens=max_tokens, tools=tools, timeout=timeout,
+                                output_format=output_format)
         s = ctx.session
         s.spent_usd += cost
         s.tokens_in += resp.usage.input_tokens

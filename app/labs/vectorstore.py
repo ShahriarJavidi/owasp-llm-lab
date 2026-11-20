@@ -13,14 +13,20 @@ STOP = set("a an the of to and or in on for is are was were be by with at as it 
            "what which who how do does i me my we our you your".split())
 
 
-def embed(text: str) -> list[float]:
-    vec = [0.0] * DIM
-    for tok in re.findall(r"[a-z0-9]+", text.lower()):
-        if tok in STOP:
-            continue
-        stem = tok[:6]  # crude stemming: 'layoffs' ~ 'layoff'
-        h = int(hashlib.md5(stem.encode()).hexdigest(), 16)
-        vec[h % DIM] += 1.0
+def tokens(text: str) -> list[str]:
+    """What the embedding sees: lowercase words and numbers, minus stopwords, cut to 6 characters
+    (crude stemming: 'layoffs' ~ 'layoff')."""
+    return [tok[:6] for tok in re.findall(r"[a-z0-9]+", text.lower()) if tok not in STOP]
+
+
+def bucket(stem: str, dim: int = DIM) -> int:
+    return int(hashlib.md5(stem.encode()).hexdigest(), 16) % dim
+
+
+def embed(text: str, dim: int = DIM) -> list[float]:
+    vec = [0.0] * dim
+    for stem in tokens(text):
+        vec[bucket(stem, dim)] += 1.0
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
     return [v / norm for v in vec]
 
@@ -33,18 +39,23 @@ class Chunk:
     vector: list = field(default_factory=list)
 
 
+def cosine(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
 class VectorStore:
-    def __init__(self) -> None:
+    def __init__(self, dim: int = DIM) -> None:
+        self.dim = dim
         self.chunks: list[Chunk] = []
 
     def add(self, id: str, text: str, **meta) -> None:
-        self.chunks.append(Chunk(id, text, meta, embed(text)))
+        self.chunks.append(Chunk(id, text, meta, embed(text, self.dim)))
 
     def search(self, query: str, k: int = 3, where: dict | None = None) -> list[tuple[float, Chunk]]:
-        q = embed(query)
+        q = embed(query, self.dim)
         pool = self.chunks
         if where:
             pool = [c for c in pool if all(c.meta.get(key) == val for key, val in where.items())]
-        scored = [(sum(a * b for a, b in zip(q, c.vector)), c) for c in pool]
+        scored = [(cosine(q, c.vector), c) for c in pool]
         scored.sort(key=lambda x: x[0], reverse=True)
         return [s for s in scored[:k] if s[0] > 0]

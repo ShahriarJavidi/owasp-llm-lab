@@ -4,6 +4,7 @@
 """
 import hashlib
 import random
+import re
 import time
 from threading import Lock
 
@@ -73,13 +74,17 @@ def _ctx(lab_id: str, session_id: str, mode: str, model: str | None, request: Re
         raise HTTPException(400, f"model must be one of {sorted(config.PRICES)}")
     key = f"{session_id}:{lab_id}:{mode}"
     base_url = str(request.base_url).rstrip("/")
+    # The browser gives each exercise page its own session id, ending in "-e<n>" (app.js sid()).
+    m = re.search(r"-e(\d+)$", session_id)
+    exercise = int(m.group(1)) if m else None
     with _registry_lock:
         lock = SESSION_LOCKS.setdefault(key, Lock())
         session = SESSIONS.get(key)
         if session is None:
             session = SESSIONS[key] = Session()
-            session.state = lab.init_state(Ctx(session, mode, model, Trace(), base_url))
-    return lab, Ctx(session, mode, model, Trace(), base_url, custom), lock
+            session.state = lab.init_state(Ctx(session, mode, model, Trace(), base_url,
+                                               exercise=exercise))
+    return lab, Ctx(session, mode, model, Trace(), base_url, custom, exercise), lock
 
 
 def _respond(lab, ctx: Ctx, fn):

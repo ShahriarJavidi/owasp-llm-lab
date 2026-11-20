@@ -34,6 +34,57 @@
         "llm10_*.py"
       ],
       "port": 8002
+    },
+    {
+      "name": "lab-8003-llm08",
+      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeArgs": [
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8003",
+        "--reload",
+        "--reload-dir",
+        "app/labs",
+        "--reload-include",
+        "llm08_*.py",
+        "--reload-exclude",
+        "llm0[1-79]_*.py",
+        "--reload-exclude",
+        "llm10_*.py"
+      ],
+      "port": 8003
+    },
+    {
+      "name": "lab-8004-llm09",
+      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeArgs": [
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8004",
+        "--reload",
+        "--reload-dir",
+        "app/labs",
+        "--reload-include",
+        "llm09_*.py",
+        "--reload-exclude",
+        "llm0[1-8]_*.py",
+        "--reload-exclude",
+        "llm10_*.py"
+      ],
+      "port": 8004
+    },
+    {
+      "name": "lab-8000-llm08",
+      "runtimeExecutable": "~/ai-security-demos/.venv/bin/python",
+      "runtimeArgs": [
+        "/tmp/scratchpad/serve_lab.py",
+        "8000"
+      ],
+      "port": 8000
     }
   ]
 }

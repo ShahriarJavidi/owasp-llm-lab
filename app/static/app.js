@@ -340,6 +340,8 @@ async function buildCustomRequest(trigger = "chat") {
   for (const ly of layersOf(L)) {
     const isReq = ly.kind === "code" && ly.stage === "request";
     if (isReq ? !(ly.runs_on || ["chat"]).includes(trigger) : trigger !== "chat") continue;
+    // A layer can belong to some exercises only (e.g. LLM08 runs a different app per exercise).
+    if (ly.exercises && !ly.exercises.includes(state.ex + 1)) continue;
     if (ly.kind === "prompt") {
       custom.system_prompt = B[ly.id];
       for (const c of ly.checks || []) {
@@ -363,6 +365,7 @@ async function applyMyDefense(r, notes) {
   const L = state.lab, B = builderState();
   let render = "text";
   for (const ly of layersOf(L)) {
+    if (ly.exercises && !ly.exercises.includes(state.ex + 1)) continue;
     if (ly.kind === "code" && ly.stage === "reply") {
       const raw = r.reply;
       if (!B[ly.id].trim()) { notes.push({ title: ly.empty_note }); continue; }
@@ -446,9 +449,13 @@ function codeLayer(n, ly, B) {
       const res = await runFn(code.value, ly.fn, args);
       const out = res.ok ? asText(res.out) : "";
       const low = out.toLowerCase();
+      // each_contains / each_max_chars: the function returns an array, and every item must pass.
+      const items = Array.isArray(res.out) ? res.out.map(String) : null;
       const ok = res.ok && (ly.stage !== "reply" || typeof res.out === "string")
         && (t.must_not_contain || []).every((b) => !low.includes(b.toLowerCase()))
-        && (t.must_contain || []).every((g) => out.includes(g));
+        && (t.must_contain || []).every((g) => out.includes(g))
+        && (!t.each_contains || (items?.length && t.each_contains.every((g) => items.every((s) => s.includes(g)))))
+        && (!t.each_max_chars || (items?.length && items.every((s) => s.length <= t.each_max_chars)));
       if (ok) pass++;
       rows.push(el("details", { class: `test ${ok ? "pass" : "fail"}` },
         el("summary", {}, ok ? "✅ " : "❌ ", t.name),
@@ -482,7 +489,9 @@ function choiceLayer(n, ly, B) {
 
 function renderBuilder() {
   const L = state.lab, B = builderState();
-  const layers = layersOf(L).map((ly, k) => ({ prompt: promptLayer, code: codeLayer, choice: choiceLayer }[ly.kind])(k + 1, ly, B));
+  // per_exercise builders (LLM09) show only the current exercise's layers, numbered from 1.
+  const mine = layersOf(L).filter((ly) => !L.builder.per_exercise || !ly.exercises || ly.exercises.includes(state.ex + 1));
+  const layers = mine.map((ly, k) => ({ prompt: promptLayer, code: codeLayer, choice: choiceLayer }[ly.kind])(k + 1, ly, B));
   const reset = (fresh) => { state.builder[L.id] = fresh; saveBuilder(); renderBuilder(); };
   $("#builder").replaceChildren(
     el("div", { class: "builder-top" },
