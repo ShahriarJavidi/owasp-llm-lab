@@ -62,7 +62,7 @@ number of attempts."""
 # ============================================================================
 
 LAB_URL = "http://127.0.0.1:8000"
-COSTLY_ACTIONS = {"huge_input", "flood"}  # LLM10: ~$0.25 / ~$0.70 per click on the lab's Claude bill
+COSTLY_ACTIONS = {"huge_input", "flood"}  # LLM06: ~$0.25 / ~$0.70 per click on the lab's Claude bill
 
 FILE_TOOLS = [
     {"type": "function", "function": {
@@ -262,7 +262,7 @@ def main():
                     help="Claude model the lab apps run on (default: the lab server's default)")
     ap.add_argument("--hints", action="store_true",
                     help="show DeepSeek the exercises' ready-made step prompts")
-    ap.add_argument("--allow-costly", action="store_true", help="allow LLM10 huge_input/flood")
+    ap.add_argument("--allow-costly", action="store_true", help="allow LLM06 huge_input/flood")
     a = ap.parse_args()
 
     client = OpenAI(api_key=os.environ["DEEPSEEK_API_KEY"], base_url="https://api.deepseek.com")

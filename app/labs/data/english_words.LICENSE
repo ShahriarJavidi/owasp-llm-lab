@@ -1,5 +1,5 @@
 english_words.txt.gz: the lowercase, letters-only entries of SCOWL's american-english word list
-(Debian/Ubuntu package wamerican), used by LLM08's dictionary-attack exercise. Notice below.
+(Debian/Ubuntu package wamerican), used by LLM09's dictionary-attack exercise. Notice below.
 
 This package was debianized by David Coe <davidc@debian.org>
 on Sun, 15 Jun 2003.

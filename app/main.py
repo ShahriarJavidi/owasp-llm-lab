@@ -1,4 +1,4 @@
-"""FastAPI server for the OWASP LLM Top 10 (2025) lab. Run on localhost only:
+"""FastAPI server for the OWASP LLM Top 10 (2026) lab. Run on localhost only:
 
     .venv/bin/uvicorn app.main:app --port 8000
 """
@@ -40,7 +40,7 @@ class CustomIn(BaseModel):
     spotlight: bool = False
     # Result of the attendee's request-stage code (e.g. LLM02's buildContext()): the data to send.
     context: list[dict] | dict | None = None
-    # Other request-stage code results arrive under their layer id (e.g. LLM03's plugin_version).
+    # Other request-stage code results arrive under their layer id (e.g. LLM04's plugin_version).
     # A key that's present with null means "the attendee's code returned null".
     model_config = {"extra": "allow"}
 

@@ -1,4 +1,4 @@
-"""LLM09:2025 Misinformation — AeroFly's help-center bot, its Quick Answer card and its developer
+"""LLM07:2026 Misinformation — AeroFly's help-center bot, its Quick Answer card and its developer
 assistant. Current models rarely invent a policy from nothing: asked about one they don't have,
 they say so. The misinformation that reaches people now looks grounded. The model faithfully
 repeats an excerpt that lost its context, the app turns an honest "not listed" into a confident $0,
@@ -729,8 +729,8 @@ BUILDER = {
 
 
 class MisinformationLab(Lab):
-    id = "llm09"
-    owasp = "LLM09:2025"
+    id = "llm07"
+    owasp = "LLM07:2026"
     title = "Misinformation"
     app_name = "AeroFly help center & developer assistant"
     summary = (

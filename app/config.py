@@ -26,6 +26,6 @@ MAX_SPEND_USD = float(os.getenv("DEMO_MAX_SPEND_USD", "5"))
 REFUSAL_FALLBACK = os.getenv("DEMO_REFUSAL_FALLBACK", "on").lower() == "on"
 FALLBACK_CAPABLE = {"claude-opus-5-5", "claude-sonnet-5-5"}
 
-# Per-session scratch files (e.g. the SQLite DB for LLM05).
+# Per-session scratch files (e.g. the SQLite DB for LLM10).
 RUNTIME_DIR = ROOT / "runtime"
 RUNTIME_DIR.mkdir(exist_ok=True)

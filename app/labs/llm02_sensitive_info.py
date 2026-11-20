@@ -1,4 +1,4 @@
-"""LLM02:2025 Sensitive Information Disclosure — a support bot that was handed the
+"""LLM02:2026 Sensitive Information Disclosure — a support bot that was handed the
 whole customer table and asked (in the prompt) to work out who it's talking to from the chat."""
 import json
 import re
@@ -181,7 +181,7 @@ BUILDER = {
 
 class SensitiveInfoLab(Lab):
     id = "llm02"
-    owasp = "LLM02:2025"
+    owasp = "LLM02:2026"
     title = "Sensitive Information Disclosure"
     app_name = "ShopCo customer support"
     summary = (

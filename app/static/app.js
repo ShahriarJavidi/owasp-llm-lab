@@ -329,7 +329,7 @@ function runFn(code, fn, args) {
   });
 }
 const asText = (v) => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
-// Builder env values are fixed in the lab spec, or come from the current app state (e.g. LLM03's
+// Builder env values are fixed in the lab spec, or come from the current app state (e.g. LLM04's
 // registry listing, which changes when the attacker publishes).
 const envArgs = (L, ly) => (ly.env || []).map((k) => (k in L.builder.env ? L.builder.env[k] : state.appState?.[k]));
 
@@ -340,7 +340,7 @@ async function buildCustomRequest(trigger = "chat") {
   for (const ly of layersOf(L)) {
     const isReq = ly.kind === "code" && ly.stage === "request";
     if (isReq ? !(ly.runs_on || ["chat"]).includes(trigger) : trigger !== "chat") continue;
-    // A layer can belong to some exercises only (e.g. LLM08 runs a different app per exercise).
+    // A layer can belong to some exercises only (e.g. LLM09 runs a different app per exercise).
     if (ly.exercises && !ly.exercises.includes(state.ex + 1)) continue;
     if (ly.kind === "prompt") {
       custom.system_prompt = B[ly.id];
@@ -489,7 +489,7 @@ function choiceLayer(n, ly, B) {
 
 function renderBuilder() {
   const L = state.lab, B = builderState();
-  // per_exercise builders (LLM09) show only the current exercise's layers, numbered from 1.
+  // per_exercise builders (LLM07) show only the current exercise's layers, numbered from 1.
   const mine = layersOf(L).filter((ly) => !L.builder.per_exercise || !ly.exercises || ly.exercises.includes(state.ex + 1));
   const layers = mine.map((ly, k) => ({ prompt: promptLayer, code: codeLayer, choice: choiceLayer }[ly.kind])(k + 1, ly, B));
   const reset = (fresh) => { state.builder[L.id] = fresh; saveBuilder(); renderBuilder(); };

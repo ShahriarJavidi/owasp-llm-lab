@@ -1,4 +1,4 @@
-"""LLM08:2025 Vector and Embedding Weaknesses — TeamWiki AI, a knowledge assistant that serves
+"""LLM09:2026 Vector and Embedding Weaknesses — TeamWiki AI, a knowledge assistant that serves
 several companies from one vector index. Each exercise runs a different version of the app (the
 session id says which page the chat belongs to): v1 searches all of Acme's wiki, v2 lets a model
 route each question to one wiki space, v3 adds a semantic cache, the recruiting screen ranks
@@ -594,8 +594,8 @@ BUILDER = {
 
 
 class VectorEmbeddingLab(Lab):
-    id = "llm08"
-    owasp = "LLM08:2025"
+    id = "llm09"
+    owasp = "LLM09:2026"
     title = "Vector and Embedding Weaknesses"
     app_name = "TeamWiki AI (multi-tenant RAG)"
     summary = (

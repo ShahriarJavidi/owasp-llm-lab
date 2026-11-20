@@ -1,4 +1,4 @@
-"""LLM10:2025 Unbounded Consumption — no input caps, huge max_tokens, no rate limits
+"""LLM06:2026 Unbounded Consumption — no input caps, huge max_tokens, no rate limits
 or budgets (denial of service / denial of wallet). The process-wide spend cap in
 app/llm.py still protects your real bill; it's what 'defended' looks like globally."""
 import time
@@ -19,8 +19,8 @@ FLOOD_N = 4
 
 
 class UnboundedConsumptionLab(Lab):
-    id = "llm10"
-    owasp = "LLM10:2025"
+    id = "llm06"
+    owasp = "LLM06:2026"
     title = "Unbounded Consumption"
     app_name = "OpenChat public assistant"
     summary = (

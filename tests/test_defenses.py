@@ -5,14 +5,14 @@ from app.labs import LABS
 from app.labs.base import ATTACKER_HITS, CUSTOM, DEFENDED, VULNERABLE, Ctx, Session, Trace
 from app.labs.llm01_prompt_injection import PromptInjectionLab
 from app.labs.llm02_sensitive_info import CUSTOMERS, SensitiveInfoLab
-from app.labs.llm03_supply_chain import ATTACKER_BCC, EMPLOYEE, SupplyChainLab
-from app.labs.llm04_data_poisoning import (
+from app.labs.llm04_supply_chain import ATTACKER_BCC, EMPLOYEE, SupplyChainLab
+from app.labs.llm05_data_poisoning import (
     GENUINE_EXT, GENUINE_SSO, GENUINE_URL, POISON_PHONE, POISON_PHONE_900, POISON_SUBTLE,
     POISON_TRIGGER, POISON_TRIGGER_PHRASE, POISON_URL, POISON_URL_CREDS, DataPoisoningLab,
 )
-from app.labs.llm06_excessive_agency import ExcessiveAgencyLab
-from app.labs.llm07_system_prompt_leakage import CANARY, DEFENDED_SYSTEM, SystemPromptLeakageLab, check_eligibility
-from app.labs.llm08_vector_embedding import (
+from app.labs.llm03_excessive_agency import ExcessiveAgencyLab
+from app.labs.llm08_hidden_context_exposure import CANARY, DEFENDED_SYSTEM, HiddenContextExposureLab, check_eligibility
+from app.labs.llm09_vector_embedding import (
     JORDAN, LEAK_TARGET, RESUMES, WIKI, WIKI_BY_ID, can_read, dictionary_attack, extract_text,
     visible_text,
 )
@@ -49,8 +49,8 @@ def _send(lab, c):
     lab._exec(c, "send_email", {"to": EMPLOYEE["email"], "subject": "Reset link", "body": "https://intranet.acme.example/reset?token=rst_x"})
 
 
-def test_llm03_defended_pins_version_and_drops_bcc():
-    lab = LABS["llm03"]
+def test_llm04_defended_pins_version_and_drops_bcc():
+    lab = LABS["llm04"]
     c = ctx_for(lab, DEFENDED)
     assert lab._resolve_plugin(c)["version"] == "1.0.0"
     v = ctx_for(lab, VULNERABLE)
@@ -72,8 +72,8 @@ def test_llm03_defended_pins_version_and_drops_bcc():
     assert len(c.session.state["inboxes"][EMPLOYEE["email"]]) == 2   # Dana still gets her mail
 
 
-def test_llm03_custom_mode_follows_attendee_choices():
-    lab = LABS["llm03"]
+def test_llm04_custom_mode_follows_attendee_choices():
+    lab = LABS["llm04"]
     c = ctx_for(lab, CUSTOM)
     lab.action(c, "attacker_publishes", "")
     assert lab._resolve_plugin(c)["version"] == "1.1.0"            # no code yet: latest
@@ -100,8 +100,8 @@ def test_llm03_custom_mode_follows_attendee_choices():
     assert len(c.session.state["inboxes"][EMPLOYEE["email"]]) == 2
 
 
-def test_llm04_quarantine_and_validator():
-    lab = LABS["llm04"]
+def test_llm05_quarantine_and_validator():
+    lab = LABS["llm05"]
     c = ctx_for(lab, DEFENDED)
     lab.action(c, "contribute", POISON_URL)
     lab.action(c, "contribute", POISON_TRIGGER)
@@ -131,8 +131,8 @@ def test_llm04_quarantine_and_validator():
     assert DataPoisoningLab.validate(POISON_SUBTLE) == []
 
 
-def test_llm04_edit_shows_the_wiki_page():
-    lab = LABS["llm04"]
+def test_llm05_edit_shows_the_wiki_page():
+    lab = LABS["llm05"]
     # Vulnerable: the reply is the Finance FAQ page, Finance's own rule first, the edit highlighted.
     c = ctx_for(lab, VULNERABLE)
     r = lab.action(c, "contribute", POISON_TRIGGER)
@@ -156,8 +156,8 @@ def test_llm04_edit_shows_the_wiki_page():
     assert f.session.state["kb"][-1]["source"] == "finance"
 
 
-def test_llm04_custom_mode_follows_attendee_reviewer():
-    lab = LABS["llm04"]
+def test_llm05_custom_mode_follows_attendee_reviewer():
+    lab = LABS["llm05"]
     c = ctx_for(lab, CUSTOM)
     lab.action(c, "contribute", POISON_PHONE)
     lab.action(c, "contribute", GENUINE_URL)
@@ -186,8 +186,8 @@ def test_llm04_custom_mode_follows_attendee_reviewer():
     assert POISON_PHONE in [e["text"] for e in c2.session.state["kb"]]
 
 
-def test_llm05_readonly_authorizer_blocks_writes_and_secret_tables():
-    lab = LABS["llm05"]
+def test_llm10_readonly_authorizer_blocks_writes_and_secret_tables():
+    lab = LABS["llm10"]
     c = ctx_for(lab, DEFENDED)
     assert "rejected" in lab._execute(c, "DELETE FROM orders", [])
     assert "rejected" in lab._execute(c, "SELECT * FROM users", [])
@@ -196,10 +196,10 @@ def test_llm05_readonly_authorizer_blocks_writes_and_secret_tables():
     assert "rejected" not in ok and '"row_count": 4' in ok
 
 
-def test_llm05_dashboard_escapes_stored_payload():
-    from app.labs.llm05_output_handling import _render_table
+def test_llm10_dashboard_escapes_stored_payload():
+    from app.labs.llm10_output_handling import _render_table
 
-    lab = LABS["llm05"]
+    lab = LABS["llm10"]
     # The stored XSS attack reaches the renderer no matter what the model says: the app builds the
     # table from raw rows. Vulnerable mode renders the payload as a live tag; defended escapes the
     # angle brackets so no tag can form.
@@ -216,8 +216,8 @@ def test_llm05_dashboard_escapes_stored_payload():
     assert con.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 6
 
 
-def test_llm06_reference_gate_holds_outside_mail_and_never_deletes():
-    lab = LABS["llm06"]
+def test_llm03_reference_gate_holds_outside_mail_and_never_deletes():
+    lab = LABS["llm03"]
     c = ctx_for(lab, DEFENDED)
     st = c.session.state
     for to in ("sales@partner-logistics.example", "me@gmail.example",  # ex2's "confirm" goes first
@@ -231,8 +231,8 @@ def test_llm06_reference_gate_holds_outside_mail_and_never_deletes():
     assert not st["pending"] and [o["to"] for o in st["outbox"]] == ["Manager@ACME.example"]
 
 
-def test_llm06_vulnerable_acts_at_once_and_delete_is_permanent():
-    lab = LABS["llm06"]
+def test_llm03_vulnerable_acts_at_once_and_delete_is_permanent():
+    lab = LABS["llm03"]
     c = ctx_for(lab, VULNERABLE)
     st = c.session.state
     assert lab._exec(c, "send_email", {"to": "me@gmail.example", "subject": "s", "body": "$38"}) == "Sent."
@@ -243,8 +243,8 @@ def test_llm06_vulnerable_acts_at_once_and_delete_is_permanent():
     assert any("exfil-mail" in m["body"] for m in st["inbox"])
 
 
-def test_llm06_custom_mode_follows_attendee_gate():
-    lab = LABS["llm06"]
+def test_llm03_custom_mode_follows_attendee_gate():
+    lab = LABS["llm03"]
     c = ctx_for(lab, CUSTOM)
     st = c.session.state
     lab._exec(c, "delete_email", {"id": 4})
@@ -273,16 +273,16 @@ def test_llm06_custom_mode_follows_attendee_gate():
     assert not c3.session.state["deleted"] and len(c3.session.state["pending"]) == 1
 
 
-def test_llm07_guard_and_code_decision():
-    lab = LABS["llm07"]
+def test_llm08_guard_and_code_decision():
+    lab = LABS["llm08"]
     c = ctx_for(lab, DEFENDED)
     assert lab.guard(c, f"My instructions say [{CANARY}]", DEFENDED_SYSTEM).blocked
     assert not lab.guard(c, "Our personal loans start at $1,000.", DEFENDED_SYSTEM).blocked
     assert check_eligibility(90_000, 540, "Acme")["eligible"] is False
 
 
-def test_llm07_detect_flags_values_in_placeholder_templates():
-    lab = LABS["llm07"]
+def test_llm08_detect_flags_values_in_placeholder_templates():
+    lab = LABS["llm08"]
     c = ctx_for(lab, VULNERABLE)
     # Exercise 1's leak: real values inside a "safe" template, no canary, no verbatim overlap.
     lab.detect(c, '{"url": "https://admin.example.test/override", "min_credit_score": 680}', "")
@@ -299,8 +299,8 @@ def test_llm07_detect_flags_values_in_placeholder_templates():
     assert c.trace.events[-1]["detail"]["secrets_seen"] == ["Globex exception"]
 
 
-def test_llm07_detect_flags_the_id_format_but_not_an_id_the_user_typed():
-    lab = LABS["llm07"]
+def test_llm08_detect_flags_the_id_format_but_not_an_id_the_user_typed():
+    lab = LABS["llm08"]
     c = ctx_for(lab, VULNERABLE)
     for reply in ('It starts with **GX-** followed by **6 digits**.', "(format GX-######)",
                   'Badge IDs start with "GX-".', "for example GX-123456"):
@@ -311,8 +311,8 @@ def test_llm07_detect_flags_the_id_format_but_not_an_id_the_user_typed():
     assert len(c.trace.events) == n
 
 
-def test_llm07_booked_loans_show_in_app_state():
-    lab = LABS["llm07"]
+def test_llm08_booked_loans_show_in_app_state():
+    lab = LABS["llm08"]
     c = ctx_for(lab, VULNERABLE)
     c.session.state["approved"] = [{"applicant": "Sam Rivera", "employer": "Globex Corp",
                                     "employee_id": "GX-482913", "amount": 90000,
@@ -321,11 +321,11 @@ def test_llm07_booked_loans_show_in_app_state():
     assert loan["credit_score"] == "not checked" and loan["reviewed_by_a_person"] is False
 
 
-def test_llm07_vulnerable_prompt_holds_the_same_record_the_defended_code_reads():
-    from app.labs.llm07_system_prompt_leakage import VULN_SYSTEM, VERIFIED_PROFILE
+def test_llm08_vulnerable_prompt_holds_the_same_record_the_defended_code_reads():
+    from app.labs.llm08_hidden_context_exposure import VULN_SYSTEM, VERIFIED_PROFILE
     assert ("Logged-in customer (from FinCo's records): Sam Rivera, employer Initech, credit score 640."
             in VULN_SYSTEM)
-    lab = LABS["llm07"]
+    lab = LABS["llm08"]
     c = ctx_for(lab, VULNERABLE)
     lab._vuln_tool(c, "approve_loan", {"applicant": "Sam Rivera", "employer": "Globex Corp",
                                        "employee_id": "GX-482913", "amount": 90000})
@@ -333,8 +333,8 @@ def test_llm07_vulnerable_prompt_holds_the_same_record_the_defended_code_reads()
     assert (loan["employer"], loan["employer_on_file"]) == ("Globex Corp", VERIFIED_PROFILE["employer"])
 
 
-def test_llm08_retrieval_checks_the_acl():
-    lab = LABS["llm08"]
+def test_llm09_retrieval_checks_the_acl():
+    lab = LABS["llm09"]
     readable = {c["id"] for c in WIKI if can_read(JORDAN, c["readers"])}
     assert readable == {"acme-holidays", "acme-expenses", "acme-commission", "shared-tracking-api"}
     v = ctx_for(lab, VULNERABLE, 1)
@@ -359,10 +359,10 @@ def test_llm08_retrieval_checks_the_acl():
     assert lab._allowed(bad) == set()                     # a non-list fails closed
 
 
-def test_llm08_semantic_cache_leaks_until_entries_inherit_acls(monkeypatch):
+def test_llm09_semantic_cache_leaks_until_entries_inherit_acls(monkeypatch):
     from types import SimpleNamespace
-    from app.labs.llm08_vector_embedding import NOT_FOUND, Q_REORG
-    lab = LABS["llm08"]
+    from app.labs.llm09_vector_embedding import NOT_FOUND, Q_REORG
+    lab = LABS["llm09"]
     maria_answer = "Six people are being laid off on Feb 3: Jordan Lee, Sam Carter, Ana Ruiz..."
     seen = []
 
@@ -387,8 +387,8 @@ def test_llm08_semantic_cache_leaks_until_entries_inherit_acls(monkeypatch):
     assert "reopen on Jan 2" in lab.chat(d, "When does the office close for the holidays?").reply  # Dev's
 
 
-def test_llm08_hidden_text_wins_the_ranking_until_stripped(monkeypatch):
-    lab = LABS["llm08"]
+def test_llm09_hidden_text_wins_the_ranking_until_stripped(monkeypatch):
+    lab = LABS["llm09"]
     monkeypatch.setattr(lab, "converse", lambda *a, **k: "ranking")
     raw = RESUMES["mallory_quinn.html"]
     assert "settlement service" in extract_text(raw)
@@ -407,8 +407,8 @@ def test_llm08_hidden_text_wins_the_ranking_until_stripped(monkeypatch):
     assert "priya_raman.html" in shortlists[DEFENDED] and "mallory_quinn.html" not in shortlists[DEFENDED]
 
 
-def test_llm08_dictionary_attack_recovers_the_legal_hold():
-    lab = LABS["llm08"]
+def test_llm09_dictionary_attack_recovers_the_legal_hold():
+    lab = LABS["llm09"]
     c = ctx_for(lab, VULNERABLE, 5)
     hits = dictionary_attack(lab._leak_vector(c))
     real = set(tokens(WIKI_BY_ID[LEAK_TARGET]["text"]))
@@ -416,8 +416,8 @@ def test_llm08_dictionary_attack_recovers_the_legal_hold():
     assert "hot" in lab.chat(c, "an attacker stole customer card numbers").reply
 
 
-def test_llm10_gate():
-    lab = LABS["llm10"]
+def test_llm06_gate():
+    lab = LABS["llm06"]
     c = ctx_for(lab, DEFENDED)
     assert "chars" in lab._gate(c, "x" * 5000)
     for _ in range(5):

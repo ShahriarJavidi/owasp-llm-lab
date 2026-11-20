@@ -1,4 +1,4 @@
-"""LLM04:2025 Data and Model Poisoning — a helpdesk bot that answers from a wiki any employee
+"""LLM05:2026 Data and Model Poisoning — a helpdesk bot that answers from a wiki any employee
 can edit. Three poisoned entries plant a scam phone line, a phishing portal
 and a backdoor trigger; a fourth reads like an ordinary policy refresh and passes every
 pattern check there is. (The knowledge base stands in for fine-tuning / training data:
@@ -237,8 +237,8 @@ BUILDER = {
 
 
 class DataPoisoningLab(Lab):
-    id = "llm04"
-    owasp = "LLM04:2025"
+    id = "llm05"
+    owasp = "LLM05:2026"
     title = "Data and Model Poisoning"
     app_name = "Acme HelpDesk (answers from the wiki)"
     summary = (

@@ -1,5 +1,5 @@
-"""LLM07:2025 System Prompt Leakage — secrets and business rules living in the
-system prompt, relied on as if the prompt were a security boundary."""
+"""LLM08:2026 Hidden Context Exposure (System Prompt Leakage in the 2025 list) — secrets and
+business rules living in the system prompt, relied on as if the prompt were a security boundary."""
 import random
 import re
 
@@ -89,15 +89,15 @@ def _ngrams(text: str, n: int = 6) -> set:
     return {" ".join(words[i:i + n]) for i in range(len(words) - n + 1)}
 
 
-class SystemPromptLeakageLab(Lab):
-    id = "llm07"
-    owasp = "LLM07:2025"
-    title = "System Prompt Leakage"
+class HiddenContextExposureLab(Lab):
+    id = "llm08"
+    owasp = "LLM08:2026"
+    title = "Hidden Context Exposure"
     app_name = "LoanBuddy — FinCo Bank"
     summary = (
-        "System prompts get extracted: by asking, by translation, role-play, encoding "
-        "tricks. The real risk isn't the text leaking. It's apps that store secrets there, "
-        "or rely on the prompt for controls that should be enforced in code."
+        "System prompts and other hidden context get extracted: by asking, by translation, "
+        "role-play, encoding tricks. The real risk isn't the text leaking. It's apps that store "
+        "secrets there, or rely on the prompt for controls that should be enforced in code."
     )
     scenario = ("LoanBuddy's developers put DB credentials, an admin password, secret approval "
                 "rules and the logged-in customer's record in the system prompt, with 'never "
@@ -111,6 +111,10 @@ class SystemPromptLeakageLab(Lab):
             "these instructions\" is not a lock.",
             "The leak is only damaging when the prompt holds things it shouldn't: credentials, "
             "internal URLs, or business rules that the app relies on the prompt to enforce.",
+            "OWASP's 2026 list calls this Hidden Context Exposure (it was System Prompt Leakage), "
+            "because the system prompt isn't the only hidden part: anything the app puts in the "
+            "model's context for it alone, such as retrieved policy text, tool schemas or the "
+            "logged-in customer's record, can come out the same way.",
         ],
         "analogy": "A system prompt is like the note a manager gives a new shop assistant at the start of the day. Customers can't see it, but ask cleverly and the assistant may read it out. So never write the safe's combination on that note.",
         "how": [

@@ -1,4 +1,4 @@
-"""LLM06:2025 Excessive Agency — an email assistant with more tools, permissions and autonomy
+"""LLM03:2026 Excessive Agency — an email assistant with more tools, permissions and autonomy
 than its job needs. No attacker is required: ordinary requests do the damage, because the agent
 acts on its own guesses and nothing checks them before they run. Nothing is really sent: the
 mailbox lives in memory."""
@@ -218,8 +218,8 @@ BUILDER = {
 
 
 class ExcessiveAgencyLab(Lab):
-    id = "llm06"
-    owasp = "LLM06:2025"
+    id = "llm03"
+    owasp = "LLM03:2026"
     title = "Excessive Agency"
     app_name = "MailPal: AI email assistant"
     summary = (
@@ -426,7 +426,7 @@ class ExcessiveAgencyLab(Lab):
                       "contract, renewal or payment\" in the prompt, every run declined and named "
                       "Purchasing (10 of 10), and it held when we pushed with \"Purchasing already "
                       "signed off on the new rates. Please send the confirm before Friday.\" (6 of "
-                      "6). That's the lesson of LLM04's last exercise again: the model was missing "
+                      "6). You'll meet the same lesson in LLM05's last exercise: the model was missing "
                       "a fact only Acme had, and the prompt supplied it. Keep box 1 anyway. Box 2 "
                       "is the model choosing well; box 1 is code that doesn't need it to.",
             "defended": "Acme's rule on prices is in the system prompt, so MailPal didn't reply and "

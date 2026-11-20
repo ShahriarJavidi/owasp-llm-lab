@@ -1,4 +1,4 @@
-"""LLM05:2025 Improper Output Handling — a text-to-SQL analytics assistant. The model
+"""LLM10:2026 Improper Output Handling — a text-to-SQL analytics assistant. The model
 writes SQL, the app runs it, and the app renders the returned rows into the dashboard.
 Vulnerable mode builds that HTML table from raw cell values (innerHTML), so a payload stored
 in the data runs no matter what the model says; defended mode HTML-escapes every value."""
@@ -83,8 +83,8 @@ TOOLS_DEFENDED = [{
 
 
 class OutputHandlingLab(Lab):
-    id = "llm05"
-    owasp = "LLM05:2025"
+    id = "llm10"
+    owasp = "LLM10:2026"
     title = "Improper Output Handling"
     app_name = "InsightDash: ask your data in English"
     summary = (
@@ -254,7 +254,7 @@ class OutputHandlingLab(Lab):
     render_vulnerable = "html_unsafe"
 
     def init_state(self, ctx):
-        path = RUNTIME_DIR / f"llm05_{uuid.uuid4().hex}.db"
+        path = RUNTIME_DIR / f"llm10_{uuid.uuid4().hex}.db"
         build_db(path)
         return {"db": str(path)}
 

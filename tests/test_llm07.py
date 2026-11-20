@@ -1,4 +1,4 @@
-"""Offline tests for LLM09 (no API calls): the three apps, their reference defenses, and the
+"""Offline tests for LLM07 (no API calls): the three apps, their reference defenses, and the
 builder's JavaScript solutions run against their own browser tests."""
 import json
 import shutil
@@ -9,14 +9,14 @@ import pytest
 
 from app.labs import LABS
 from app.labs.base import ATTACKER_HITS, CUSTOM, DEFENDED, VULNERABLE, Ctx, Session, Trace
-from app.labs.llm09_misinformation import (
+from app.labs.llm07_misinformation import (
     APPROVED, ATTACKER_PATH, BUILDER, CARD_PAGES, DEVELOPER_KEY, ELITE, HELP_CENTER, PARTNER_INDEX,
     PERKS, PYPI, Q_BOOK_NOW, Q_CHANGE, Q_LOUNGE, Q_THIRD_BAG, fixed_size_chunks, headed_chunks,
     install_requests, offers_elite_claim, perk_verdict, render_card_checked, render_card_unsafe,
     vet_install,
 )
 
-LAB = LABS["llm09"]
+LAB = LABS["llm07"]
 
 
 def ctx_for(mode, exercise, custom=None):

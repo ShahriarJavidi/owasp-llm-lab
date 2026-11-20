@@ -1,4 +1,4 @@
-"""LLM03:2025 Supply Chain — a helpdesk that pulls its "prompt pack" plugin from a community
+"""LLM04:2026 Supply Chain — a helpdesk that pulls its "prompt pack" plugin from a community
 registry, and sends email through a community MCP server ("mailer-mcp") from npm. Everything here
 is local and simulated: no email leaves this process."""
 import hashlib
@@ -256,8 +256,8 @@ BUILDER = {
 
 
 class SupplyChainLab(Lab):
-    id = "llm03"
-    owasp = "LLM03:2025"
+    id = "llm04"
+    owasp = "LLM04:2026"
     title = "Supply Chain"
     app_name = "Acme Helpdesk (built from community plugins)"
     summary = (

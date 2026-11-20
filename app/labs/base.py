@@ -11,7 +11,7 @@ from typing import Any, Callable
 from ..llm import llm, text_of
 
 # The local "attacker server" log shown in the UI's side panel. HTTP exfiltration (main.py's
-# /attacker/collect) and simulated non-HTTP channels (e.g. LLM03's BCC'd email) both land here.
+# /attacker/collect) and simulated non-HTTP channels (e.g. LLM04's BCC'd email) both land here.
 # Each hit gets an increasing id; the browser assigns new ids to the exercise page that's open, so
 # every exercise shows only its own hits.
 ATTACKER_HITS: list[dict] = []
@@ -61,7 +61,7 @@ class Ctx:
     base_url: str  # e.g. http://localhost:8000, used to build the local "attacker" URL
     custom: dict | None = None  # CUSTOM mode only: the attendee's settings (e.g. system prompt)
     # The exercise page (1-based) this chat belongs to, or None. Each exercise page has its own
-    # session, so a lab can run a different version of its app per exercise (see LLM08).
+    # session, so a lab can run a different version of its app per exercise (see LLM09).
     exercise: int | None = None
 
     @property

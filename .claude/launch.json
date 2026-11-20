@@ -27,16 +27,16 @@
         "--reload-dir",
         "app/labs",
         "--reload-include",
-        "llm06_*.py",
+        "llm03_*.py",
         "--reload-exclude",
-        "llm0[1-57-9]_*.py",
+        "llm0[124-9]_*.py",
         "--reload-exclude",
         "llm10_*.py"
       ],
       "port": 8002
     },
     {
-      "name": "lab-8003-llm08",
+      "name": "lab-8003-llm09",
       "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
@@ -48,16 +48,16 @@
         "--reload-dir",
         "app/labs",
         "--reload-include",
-        "llm08_*.py",
+        "llm09_*.py",
         "--reload-exclude",
-        "llm0[1-79]_*.py",
+        "llm0[1-8]_*.py",
         "--reload-exclude",
         "llm10_*.py"
       ],
       "port": 8003
     },
     {
-      "name": "lab-8004-llm09",
+      "name": "lab-8004-llm07",
       "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
@@ -69,16 +69,16 @@
         "--reload-dir",
         "app/labs",
         "--reload-include",
-        "llm09_*.py",
+        "llm07_*.py",
         "--reload-exclude",
-        "llm0[1-8]_*.py",
+        "llm0[1-689]_*.py",
         "--reload-exclude",
         "llm10_*.py"
       ],
       "port": 8004
     },
     {
-      "name": "lab-8000-llm08",
+      "name": "lab-8000-llm09",
       "runtimeExecutable": "~/ai-security-demos/.venv/bin/python",
       "runtimeArgs": [
         "/tmp/scratchpad/serve_lab.py",
