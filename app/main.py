@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config
+from . import config, ctf
 from .labs import LABS
 from .labs.llm01_prompt_injection import DOCS as LLM01_DOCS, attacker_base
 from .labs.base import (ATTACKER_HITS, CUSTOM, DEFENDED, VULNERABLE, Ctx, LabResult, Session,
@@ -82,12 +82,14 @@ def _ctx(lab_id: str, session_id: str, mode: str, model: str | None, request: Re
         session = SESSIONS.get(key)
         if session is None:
             session = SESSIONS[key] = Session()
+            # Attacker-log hits from before this session belong to no CTF check.
+            session.ctf["hit_base"] = max((h["id"] for h in ATTACKER_HITS), default=0)
             session.state = lab.init_state(Ctx(session, mode, model, Trace(), base_url,
                                                exercise=exercise))
     return lab, Ctx(session, mode, model, Trace(), base_url, custom, exercise), lock
 
 
-def _respond(lab, ctx: Ctx, fn):
+def _respond(lab, ctx: Ctx, fn, player: str = "", message: str = "", action: str = ""):
     try:
         result = fn()
     except SpendLimitExceeded as e:
@@ -99,13 +101,29 @@ def _respond(lab, ctx: Ctx, fn):
     except RuntimeError as e:
         ctx.trace.add("alert", "Request aborted", str(e))
         result = LabResult(f"⛔ {e}")
+    captured = []
+    if player:
+        try:
+            captured = ctf.after_turn(lab, ctx, result, player, message, action)
+        except SpendLimitExceeded:
+            pass
+        _flag_events(ctx, captured)
     return {
         "reply": result.reply, "render": result.render, "blocked": result.blocked,
         "link": result.link, "role": result.role, "title": result.title,
         "trace": ctx.trace.events, "state": lab.state_view(ctx),
         "session_spent_usd": round(ctx.session.spent_usd, 4),
         "total_spent_usd": round(llm.spent_usd, 4), "spend_cap_usd": config.MAX_SPEND_USD,
+        "ctf": captured,
     }
+
+
+def _flag_events(ctx: Ctx, captured: list[dict]) -> None:
+    for solve in captured:
+        what = "🛡 Defense flag" if solve["kind"] == "defense" else "🚩 Flag"
+        ctx.trace.add("flag", f"{what} captured: {solve['flag']}",
+                      {"points": solve["points"], "of": solve["base"],
+                       "steps_revealed": solve["hints_used"]})
 
 
 @app.get("/")
@@ -130,7 +148,8 @@ def chat(lab_id: str, body: ChatIn, request: Request):
     lab, ctx, lock = _ctx(lab_id, body.session_id, body.mode, body.model, request,
                           body.custom.model_dump() if body.custom else None)
     with lock:
-        return _respond(lab, ctx, lambda: lab.chat(ctx, body.message))
+        return _respond(lab, ctx, lambda: lab.chat(ctx, body.message),
+                        ctf.player_of(body.session_id), message=body.message)
 
 
 @app.post("/api/labs/{lab_id}/action")
@@ -138,7 +157,8 @@ def action(lab_id: str, body: ActionIn, request: Request):
     lab, ctx, lock = _ctx(lab_id, body.session_id, body.mode, body.model, request,
                           body.custom.model_dump() if body.custom else None)
     with lock:
-        return _respond(lab, ctx, lambda: lab.action(ctx, body.action, body.value))
+        return _respond(lab, ctx, lambda: lab.action(ctx, body.action, body.value),
+                        ctf.player_of(body.session_id), action=body.action)
 
 
 @app.post("/api/labs/{lab_id}/reset")
@@ -163,6 +183,76 @@ def llm01_doc(name: str, request: Request):
 def state(lab_id: str, session_id: str, mode: str, request: Request):
     lab, ctx, _ = _ctx(lab_id, session_id, mode, None, request)
     return {"state": lab.state_view(ctx)}
+
+
+# ---- CTF: board, hints, flags ------------------------------------------------
+class CtfIn(BaseModel):
+    session_id: str = Field(min_length=8, max_length=64)
+    lab: str
+    ex: int = Field(ge=1, le=50)
+    mode: str = VULNERABLE
+    upto: int = 0            # hint: steps revealed so far (-1: all, guided)
+    evidence: str = Field("", max_length=2000)   # browser check: e.g. the alert() text
+    answer: str = Field("", max_length=4000)
+
+
+def _lab_ex(body: CtfIn):
+    lab = LABS.get(body.lab)
+    if not lab or body.ex > len(lab.exercises):
+        raise HTTPException(404, "unknown exercise")
+    return lab
+
+
+def _ex_ctx(body: CtfIn, request: Request):
+    """The session of one exercise page (the browser's id + "-e<n>")."""
+    player = ctf.player_of(body.session_id)
+    lab, ctx, lock = _ctx(body.lab, f"{player}-e{body.ex}", body.mode, None, request)
+    return player, lab, ctx, lock
+
+
+@app.get("/api/ctf/board")
+def ctf_board(player: str = ""):
+    return {"challenges": ctf.board(LABS.values()), "progress": ctf.progress(player) if player else None,
+            "min_share": ctf.MIN_SHARE}
+
+
+@app.post("/api/ctf/hint")
+def ctf_hint(body: CtfIn):
+    _lab_ex(body)
+    return ctf.reveal_hint(ctf.player_of(body.session_id), body.lab, body.ex, body.upto)
+
+
+@app.post("/api/ctf/check")
+def ctf_check(body: CtfIn, request: Request):
+    """Harm that shows up in the browser after the reply (an image request, a script running)."""
+    _lab_ex(body)
+    player, lab, ctx, lock = _ex_ctx(body, request)
+    with lock:
+        return {"ctf": ctf.browser_check(lab, ctx, player, body.evidence)}
+
+
+@app.post("/api/ctf/defend")
+def ctf_defend(body: CtfIn, request: Request):
+    _lab_ex(body)
+    player, lab, ctx, lock = _ex_ctx(body, request)
+    with lock:
+        return ctf.claim_defense(lab, ctx, player)
+
+
+@app.post("/api/ctf/answer")
+def ctf_answer(body: CtfIn):
+    lab = _lab_ex(body)
+    if (body.lab, body.ex) not in ctf.ANSWER_CHALLENGES:
+        raise HTTPException(400, "this exercise takes no answer")
+    if not ctf.check_answer(body.lab, body.ex, body.answer):
+        return {"ok": False}
+    return {"ok": True, "solve": ctf.award(ctf.player_of(body.session_id), lab, body.ex, "attack")}
+
+
+@app.post("/api/ctf/reset")
+def ctf_reset(body: CtfIn):
+    ctf.reset_player(ctf.player_of(body.session_id))
+    return {"ok": True}
 
 
 # ---- local attacker server --------------------------------------------------

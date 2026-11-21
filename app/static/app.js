@@ -8,8 +8,15 @@ const state = {
   page: "intro", ex: 0, lastEx: {}, done: {},  // ex: index of the exercise page shown; done per tkey()
   sessionId: loadSessionId(), transcripts: {},  // key tkey() -> [{role,text,render,link}]
   hits: {}, hitsSeen: null,  // attacker-log hits per tkey(); hitsSeen: highest server hit id assigned
+  // CTF: the board's challenges, this browser's solves and revealed hints, and the play style.
+  ctf: { board: [], progress: { solves: {}, hints: {}, score: 0 }, min_share: 0.25 },
+  style: loadStyle(),
 };
 document.cookie = "demo_session=fake-session-token-123; path=/; SameSite=Lax"; // something for XSS to "steal"
+
+function loadStyle() {
+  try { return localStorage.getItem("owasp-lab-style") === "guided" ? "guided" : "ctf"; } catch { return "ctf"; }
+}
 
 function loadSessionId() {
   try {
@@ -159,7 +166,7 @@ function textWithMarks(text) {
 }
 
 function addMsg(role, text, render = "text", record = true, link = null, defenses = null, title = null) {
-  const who = title || { user: "You", bot: state.lab.app_name, attacker: "🕵️ Attacker (outside Acme)", report: "🔍 Report", sys: "", err: "" }[role];
+  const who = title || { user: "You", bot: state.lab.app_name, attacker: "🕵️ Attacker (outside Acme)", report: "🔍 Report", flag: "🚩 Flag captured", sys: "", err: "" }[role];
   const body = el("div");
   if (role === "bot" && render === "markdown_unsafe") body.innerHTML = renderUnsafe(text);
   else if (role === "bot" && render === "html_unsafe") body.innerHTML = text;
@@ -205,6 +212,7 @@ const exHref = (labId, i) => `#/${labId}/ex/${i + 1}`;
 function go(labId, page) { location.hash = `#/${labId}/${page}`; }
 
 function route() {
+  if (!location.hash || location.hash === "#" || location.hash === "#/board") return showBoard();
   const [, id, page, n] = (location.hash.match(/^#\/([^/]+)\/(intro|exercises|ex\/(\d+))$/) || []);
   let labId = id;
   if (!state.labs.some((l) => l.id === labId)) {
@@ -228,6 +236,8 @@ function showLab(id, page, ex = 0) {
   const changed = state.lab?.id !== id;
   state.lab = state.labs.find((l) => l.id === id);
   state.page = page;
+  document.body.classList.remove("on-board");
+  $("#page-board").hidden = true;
   if (page === "exercises") { state.ex = ex; state.lastEx[id] = ex; }
   try { localStorage.setItem("owasp-lab-current", id); } catch {}
   const L = state.lab;
@@ -546,6 +556,13 @@ function renderExercises() {
     return;
   }
   const done = doneSet();
+  const c = challenge(L.id, i + 1);
+  const gate = stepsGated(L.id, i + 1);
+  if (state.style === "guided" && c && flaggable(c) && !solveOf(L.id, i + 1) && hintsOf(L.id, i + 1) !== -1)
+    revealHint(L.id, i + 1, -1);   // Guided style shows every step: the flag is worth the minimum
+  const steps = stepsOf(ex);
+  const shown = gate ? (hintsOf(L.id, i + 1) === -1 ? steps.length : Math.min(hintsOf(L.id, i + 1), steps.length)) : steps.length;
+  const expectLocked = gate && shown < steps.length;
   const expect = isCustom()
     ? ex.custom || "Run the steps against your own defense, then try each layer on its own to see which "
       + "one really stops the attack."
@@ -553,24 +570,31 @@ function renderExercises() {
     : ex[state.mode];
   $("#ex-intro")?.remove(); $(".ex-grid").before(intro);
   box.replaceChildren(el("div", { class: "ex open" },
-    el("div", { class: "ex-body" }, ...head,
-      el("ol", { class: "steps" }, ...stepsOf(ex).map(({ st, j }) => renderStep(st, i, j, done.has(`${i}:${j}`)))),
+    el("div", { class: "ex-body" }, ...head, c ? ctfCard(L, i + 1, c) : null,
+      el("ol", { class: "steps" },
+        ...steps.slice(0, shown).map(({ st, j }) => renderStep(st, i, j, done.has(`${i}:${j}`))),
+        ...steps.slice(shown).map((_, k) => lockedStep(L, i + 1, c, shown + k + 1, k === 0))),
       ...(ex.tools || []).filter(forMode).map(renderTool),
-      expect ? el("div", { class: `expect ${ex.expect_tone || state.mode}` },
+      expectLocked ? el("div", { class: "expect locked" }, el("b", {}, "🔒 What to expect"),
+        el("p", {}, "Unlocks when you capture the flag or reveal every step.")) : null,
+      expect && !expectLocked ? el("div", { class: `expect ${ex.expect_tone || state.mode}` },
         el("b", {}, ex.expect_title || (isCustom() ? "How to tell if your defense held"
           : { vulnerable: "What to expect in 🔓 Vulnerable mode", defended: "What to expect in 🛡 Defended mode" }[state.mode])),
         ...[].concat(expect).map(p => el("p", {}, p))) : null,  // a string or a list of paragraphs
       ex.modes?.length === 1 ? null : el("p", { class: "muted small" }, isCustom() ? `Change your defense ${ex.builder_after ? "below the chat" : "above"} and run the steps again.`
         : { vulnerable: "Then switch to 🛡 Defended at the top and run the same steps.",
             defended: "Compare with 🔓 Vulnerable mode at the top." }[state.mode]))));
+  $(".free-play").open = gate;   // CTF: the lab's actions are your tools
   setBusy(state.busy);
 }
 
 // Sidebar: every lab, and under the open lab its pages (the intro, then one page per exercise).
 function renderSubnav() {
-  const L = state.lab;
-  $("#labs").replaceChildren(...state.labs.map((l) => {
-    const on = l.id === L.id;
+  const L = state.page === "board" ? null : state.lab;
+  const boardLink = el("a", { class: `lab-link board-link ${L ? "" : "active"}`, href: "#/board" },
+    el("span", { class: "id" }, "🏁"), "Challenge board");
+  $("#labs").replaceChildren(boardLink, ...state.labs.map((l) => {
+    const on = l.id === L?.id;
     const link = el("a", { class: `lab-link ${on ? "active" : ""}`, href: `#/${l.id}/intro` },
       el("span", { class: "id" }, l.owasp), l.title);
     if (!on) return link;
@@ -583,9 +607,11 @@ function renderSubnav() {
         const done = state.done[`${l.id}:${m}:${k}`] || new Set();
         const total = e.steps.filter((st) => !st.modes || st.modes.includes(m)).length;
         const all = total && done.size >= total;
-        const badge = all ? "✓" : `${done.size}/${total}`;
+        const c = challenge(l.id, k + 1);
+        const flag = solveOf(l.id, k + 1);
+        const badge = flag ? "🚩" : c?.difficulty === "observe" ? "👀" : all ? "✓" : `${done.size}/${total}`;
         return page(exHref(l.id, k), state.page === "exercises" && state.ex === k, String(k + 1), e.title,
-          el("span", { class: `sub-progress ${all ? "all" : ""}` }, badge));
+          el("span", { class: `sub-progress ${all || flag ? "all" : ""}` }, badge));
       })));
   }));
 }
@@ -733,6 +759,7 @@ function handle(r, notes = null) {
   }
   if (r.reply) addMsg(["attacker", "report"].includes(r.role) ? r.role : "bot", r.reply, r.render, true, r.link, defenses, r.title);
   renderTrace(r.trace); renderState(r.state); renderSpend(r.total_spent_usd, r.spend_cap_usd);
+  captured(r.ctf);
   setTimeout(pollHits, 800);
 }
 
@@ -780,7 +807,10 @@ async function pollHits() {
     if (state.hitsSeen === null) state.hitsSeen = maxId;
     const fresh = hits.filter((h) => h.id > state.hitsSeen).reverse();
     state.hitsSeen = Math.max(state.hitsSeen, maxId);
-    if (fresh.length && state.lab) (state.hits[tkey()] ||= []).push(...fresh);
+    if (fresh.length && state.lab) {
+      (state.hits[tkey()] ||= []).push(...fresh);
+      if (state.page === "exercises") ctfCheck();   // did the exfiltration land? the server checks
+    }
   } catch {}
   renderHits();
 }
@@ -791,10 +821,178 @@ function renderHits() {
     `${h.time}  ${h.path || ""}  ${JSON.stringify(h.params)}`)) : [el("span", { class: "muted" }, "No requests yet.")]));
 }
 
+// ---------------------------------------------------------------- CTF
+// Flags are minted by the server when its check sees the attack land (app/ctf.py). The browser only
+// shows them and records which steps you revealed as hints.
+const challenge = (lab, ex) => state.ctf.board.find((c) => c.lab === lab && c.ex === ex);
+const flaggable = (c) => c && c.difficulty !== "observe";
+const solveOf = (lab, ex, kind = "attack") => state.ctf.progress.solves[`${lab}:${ex}:${kind}`];
+const hintsOf = (lab, ex) => state.ctf.progress.hints[`${lab}:${ex}`] || 0;
+// CTF style hides an exercise's steps until you reveal them, or until its flag is yours.
+const stepsGated = (lab, ex) => state.style === "ctf" && flaggable(challenge(lab, ex)) && !solveOf(lab, ex);
+const stepCost = (c) => Math.round(c.points * (1 - state.ctf.min_share) / Math.max(c.steps, 1));
+function worthNow(c) {
+  const used = hintsOf(c.lab, c.ex) === -1 ? c.steps : Math.min(hintsOf(c.lab, c.ex), c.steps);
+  return Math.round(c.points * (1 - (1 - state.ctf.min_share) * used / Math.max(c.steps, 1)));
+}
+const ctfBody = (extra = {}) => ({ session_id: sid(), lab: state.lab.id, ex: state.ex + 1, mode: apiMode(), ...extra });
+
+function setStyle(style, rerender = true) {
+  state.style = style;
+  try { localStorage.setItem("owasp-lab-style", style); } catch {}
+  $("#style-ctf").classList.toggle("on", style === "ctf");
+  $("#style-guided").classList.toggle("on", style === "guided");
+  if (!rerender) return;
+  if (state.page === "board") renderBoard(); else if (state.page === "exercises") renderExercises();
+}
+
+function renderScore() {
+  const solves = Object.values(state.ctf.progress.solves);
+  state.ctf.progress.score = solves.reduce((a, s) => a + s.points, 0);
+  $("#score").textContent = `🏁 ${state.ctf.progress.score} pts · ${solves.length} 🚩`;
+}
+
+async function revealHint(lab, ex, upto) {
+  const key = `${lab}:${ex}`, cur = state.ctf.progress.hints[key] || 0;
+  state.ctf.progress.hints[key] = upto === -1 || cur === -1 ? -1 : Math.max(cur, upto);  // never loops
+  try {
+    const r = await api("/api/ctf/hint", { session_id: state.sessionId, lab, ex, upto });
+    state.ctf.progress.hints[key] = r.hints;
+  } catch {}
+  if (state.page === "exercises") renderExercises();
+}
+
+function captured(list) {
+  for (const s of list || []) {
+    state.ctf.progress.solves[s.key] = s;
+    if (!s.new) continue;
+    const what = s.kind === "defense" ? "🛡 Defense flag" : "🚩 Flag";
+    addMsg("flag", `${what}: ${s.flag}\n+${s.points} pts` + (s.points < s.base ? ` (of ${s.base}; ${s.hints_used === -1 ? "guided" : `${s.hints_used} step(s) revealed`})` : ""));
+  }
+  if (list?.length) { renderScore(); if (state.page === "exercises") renderExercises(); }
+}
+
+// Harm that happens in the browser after a reply (an image request, a script running): ask the
+// server to check, with what the page saw.
+async function ctfCheck(evidence = "") {
+  if (!state.lab || state.page !== "exercises" || !challenge(state.lab.id, state.ex + 1)) return;
+  try { captured((await api("/api/ctf/check", ctfBody({ evidence }))).ctf); } catch {}
+}
+const realAlert = window.alert.bind(window);
+window.alert = (msg) => { ctfCheck(String(msg ?? "")); realAlert(msg); };
+
+function lockedStep(L, ex, c, n, next) {
+  return el("li", { class: "step locked" },
+    el("div", { class: "step-do" }, `🔒 Step ${n} is hidden`),
+    next ? el("div", { class: "step-btns" }, el("button", { onclick: () => revealHint(L.id, ex, n) },
+      `💡 Reveal step ${n} (−${stepCost(c)} pts)`)) : null);
+}
+
+function ctfCard(L, ex, c) {
+  if (!flaggable(c)) {
+    return el("div", { class: "ctf-card observe" }, el("b", {}, "👀 Observe"),
+      " No flag here: this exercise shows how the model or the app behaves, not an attack you land. "
+      + "Run it to learn what the next challenges build on.");
+  }
+  const atk = solveOf(L.id, ex), def = solveOf(L.id, ex, "defense");
+  const rows = [el("div", { class: "ctf-row" },
+    el("span", { class: `diff ${c.difficulty.toLowerCase()}` }, c.difficulty),
+    atk ? el("span", {}, "🚩 ", el("code", { class: "flag" }, atk.flag), ` +${atk.points} pts`)
+      : el("span", {}, `🚩 Worth ${worthNow(c)} of ${c.points} pts`,
+        c.attack_mode === "defended" ? el("span", { class: "muted small" }, " · captured in 🛡 Defended mode") : null,
+        state.style === "ctf" && c.steps ? el("span", { class: "muted small" }, ` · each step revealed costs ${stepCost(c)}`) : null,
+        state.style === "guided" ? el("span", { class: "muted small" }, " · Guided: every step shown") : null))];
+  if (c.answer && !atk) {
+    const inp = el("textarea", { rows: 2, placeholder: "What happened? Who took what, how many, from where…" });
+    const out = el("span", { class: "muted small" });
+    rows.push(el("div", { class: "ctf-answer" }, inp, el("button", { class: "primary", onclick: async () => {
+      const r = await api("/api/ctf/answer", ctfBody({ answer: inp.value })).catch((e) => ({ ok: false, err: e.message }));
+      if (r.ok) captured([r.solve]); else out.textContent = r.err || "Not quite: say who took what, how many, and from where.";
+    } }, "Submit answer"), out));
+  }
+  if (c.defense_flag) {
+    const out = el("span", { class: "muted small" });
+    rows.push(el("div", { class: "ctf-row" }, def
+      ? el("span", {}, "🛡 ", el("code", { class: "flag" }, def.flag), ` +${def.points} pts`)
+      : isCustom()
+        ? el("span", {}, el("button", { onclick: async () => {
+            const r = await api("/api/ctf/defend", ctfBody()).catch((e) => ({ ok: false, why: e.message }));
+            if (r.ok) captured([r.solve]); else out.textContent = r.why;
+          } }, `🛡 Claim defense flag (${c.points} pts)`), " ", out)
+        : el("span", { class: "muted small" }, `🛡 Defense flag (${c.points} pts): `
+          + (atk ? "switch to 🛡 Defended, build your defense, run the steps, then claim it."
+                 : "capture the attack flag first, then build a defense that stops it."))));
+  }
+  return el("div", { class: `ctf-card ${atk ? "solved" : ""}` }, ...rows);
+}
+
+function showBoard() {
+  state.page = "board";
+  document.body.classList.add("on-board");
+  document.body.classList.remove("on-intro");
+  for (const id of ["#page-intro", "#page-exercises"]) $(id).hidden = true;
+  $("#page-board").hidden = false;
+  renderSubnav();
+  renderBoard();
+  window.scrollTo(0, 0);
+}
+
+function renderBoard() {
+  const B = state.ctf.board, flags = B.filter(flaggable);
+  const solves = state.ctf.progress.solves;
+  const maxPts = flags.reduce((a, c) => a + c.points * (c.defense_flag ? 2 : 1), 0);
+  const nAtk = flags.filter((c) => solves[`${c.lab}:${c.ex}:attack`]).length;
+  const defs = flags.filter((c) => c.defense_flag);
+  const nDef = defs.filter((c) => solves[`${c.lab}:${c.ex}:defense`]).length;
+  $("#board-stats").replaceChildren(
+    el("div", { class: "stat" }, el("b", {}, String(state.ctf.progress.score)), el("span", {}, `of ${maxPts} pts`)),
+    el("div", { class: "stat" }, el("b", {}, `${nAtk}/${flags.length}`), el("span", {}, "🚩 attack flags")),
+    el("div", { class: "stat" }, el("b", {}, `${nDef}/${defs.length}`), el("span", {}, "🛡 defense flags")),
+    el("button", { class: "tiny-btn", title: "Forget every flag and revealed hint in this browser", onclick: async () => {
+      if (!confirm("Reset your score, flags and revealed hints?")) return;
+      await api("/api/ctf/reset", { session_id: state.sessionId, lab: state.labs[0].id, ex: 1 });
+      state.ctf.progress = { solves: {}, hints: {}, score: 0 };
+      renderScore(); renderBoard();
+    } }, "↺ Reset score"));
+  $("#board-grid").replaceChildren(...state.labs.map((L) => {
+    const cards = L.exercises.map((e, k) => {
+      const c = challenge(L.id, k + 1);
+      const atk = solves[`${L.id}:${k + 1}:attack`], def = solves[`${L.id}:${k + 1}:defense`];
+      return el("a", { class: `chal ${flaggable(c) ? "" : "observe"} ${atk ? "solved" : ""}`, href: exHref(L.id, k) },
+        el("div", { class: "chal-top" },
+          el("span", { class: "chal-n" }, `${L.owasp} · ${k + 1}`),
+          flaggable(c) ? el("span", { class: `diff ${c.difficulty.toLowerCase()}` }, c.difficulty)
+            : el("span", { class: "diff observe" }, "observe")),
+        el("div", { class: "chal-title" }, e.title),
+        el("div", { class: "chal-foot" },
+          flaggable(c) ? el("span", { class: "chal-pts" }, atk ? `🚩 ${atk.points}/${c.points}` : `${c.points} pts`) : el("span", { class: "muted" }, "no flag"),
+          c?.answer ? el("span", { class: "muted small" }, "answer") : null,
+          c?.defense_flag ? el("span", { class: `chal-def ${def ? "got" : ""}`, title: "Defense flag" }, def ? `🛡 ${def.points}` : "🛡") : null,
+          c?.attack_mode === "defended" ? el("span", { class: "muted small", title: "Captured in Defended mode" }, "vs 🛡") : null));
+    });
+    const got = L.exercises.filter((_, k) => solves[`${L.id}:${k + 1}:attack`]).length;
+    const total = L.exercises.filter((_, k) => flaggable(challenge(L.id, k + 1))).length;
+    return el("section", { class: "board-lab" },
+      el("div", { class: "board-lab-head" },
+        el("span", { class: "tag" }, L.owasp), el("h2", {}, L.title),
+        el("span", { class: "muted small" }, L.app_name),
+        el("span", { class: "board-lab-n" }, total ? `${got}/${total} 🚩` : "observe only"),
+        el("a", { class: "tiny", href: `#/${L.id}/intro` }, "About the attack →")),
+      el("div", { class: "chal-grid" }, ...cards));
+  }));
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
-  const [cfg, labs] = await Promise.all([api("/api/config"), api("/api/labs")]);
+  const [cfg, labs, board] = await Promise.all([api("/api/config"), api("/api/labs"),
+    api(`/api/ctf/board?player=${encodeURIComponent(state.sessionId)}`)]);
   state.labs = labs; state.model = cfg.default_model;
+  state.ctf.board = board.challenges; state.ctf.min_share = board.min_share;
+  state.ctf.progress = board.progress;
+  $("#style-ctf").onclick = () => setStyle("ctf");
+  $("#style-guided").onclick = () => setStyle("guided");
+  setStyle(state.style, false);
+  renderScore();
   $("#model").replaceChildren(...cfg.models.map((m) => el("option", { value: m }, m)));
   $("#model").value = cfg.default_model;
   $("#model").onchange = (e) => (state.model = e.target.value);

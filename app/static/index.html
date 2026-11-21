@@ -10,6 +10,11 @@
 <header class="topbar">
   <div class="brand"><span class="logo">⛨</span> OWASP LLM Top 10 Lab <span class="muted">2026 · local only</span></div>
   <div class="controls">
+    <div class="style-toggle" role="group" aria-label="Play style">
+      <button id="style-ctf" class="mode-btn" title="Goal and brief only. Reveal steps as hints; each one costs points.">🏁 CTF</button>
+      <button id="style-guided" class="mode-btn" title="Every step shown, as a walkthrough. Flags still count, at 25% of their points.">🧭 Guided</button>
+    </div>
+    <a id="score" class="pill score-pill" href="#/board" title="Your score: open the challenge board">🏁 0 pts</a>
     <label>Model <select id="model"></select></label>
     <span id="spend" class="pill"></span>
   </div>
@@ -19,6 +24,19 @@
   <nav id="labs" class="sidebar" aria-label="Labs"></nav>
 
   <main class="main">
+    <!-- Challenge board: every exercise as a challenge card -->
+    <section id="page-board" class="page board" hidden>
+      <div class="board-head">
+        <div>
+          <h1>Challenge board</h1>
+          <p class="muted">Each card is one exercise. Land the attack and the app hands you a flag. Labs marked 🛡 also
+            have a defense flag: build your own defense in 🛡 Defended mode and run the same attack against it.</p>
+        </div>
+        <div id="board-stats" class="board-stats"></div>
+      </div>
+      <div id="board-grid"></div>
+    </section>
+
     <section class="lab-head">
       <div class="lab-title">
         <span id="owasp" class="tag"></span>

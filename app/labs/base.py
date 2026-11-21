@@ -36,13 +36,14 @@ class Session:
     spent_usd: float = 0.0
     tokens_in: int = 0
     tokens_out: int = 0
+    ctf: dict = field(default_factory=dict)       # CTF solve-check scratch (app/ctf.py)
 
 
 class Trace:
     """What happened behind the scenes for one request. Rendered in the UI's
     right-hand panel so learners see tool calls, retrieval, filters, etc."""
 
-    KINDS = {"info", "llm", "tool", "retrieval", "data", "defense", "alert"}
+    KINDS = {"info", "llm", "tool", "retrieval", "data", "defense", "alert", "flag"}
 
     def __init__(self) -> None:
         self.events: list[dict] = []

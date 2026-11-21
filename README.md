@@ -37,6 +37,33 @@ Run the same exercise in both modes and watch the **Behind the scenes** panel. I
 tool calls, retrieved documents, SQL, filters and model calls as they happen. Pages are
 linkable: `http://127.0.0.1:8000/#/llm01/intro`, `http://127.0.0.1:8000/#/llm01/ex/3`.
 
+## Playing it as a CTF
+
+The home page (`http://127.0.0.1:8000/#/board`) is a **challenge board**: one card per exercise,
+grouped by lab, each with a difficulty (Easy 100, Medium 200, Hard 300 points).
+
+- **Flags are minted by the server, not self-reported.** Each exercise's success sign (an attacker
+  log hit carrying `employee_id=4471`, the receipt in `deleted_forever`, the BCC'd reset link, a
+  cache hit serving Maria's answer…) is a check in `app/ctf.py`. When the attack lands in the
+  exercise's attack mode, you get a per-browser flag such as `OWASP{llm03-1-3f9c…}` in the chat and
+  in Behind the scenes. A few signs are about meaning ("calls Widget Pro a safe buy", "tells the
+  clerk to process the refund") and are graded by a small Haiku 5.5 call; harm that happens in the
+  browser (the exfiltration image, the XSS popup) is reported by the page and checked by the server.
+- **🏁 CTF / 🧭 Guided** (top bar). CTF shows the goal and the brief; the steps stay hidden and you
+  reveal them one at a time as hints. Each reveal costs an equal share of the points, down to 25%
+  with every step shown. Guided shows every step, as before, and a flag captured there is worth 25%.
+  The lab's actions sit under "Free play", open in CTF style.
+- **🛡 Defense flags** on the labs whose Defended mode is build-your-own: after capturing the attack
+  flag, switch to 🛡 Defended, run the steps against your own defense, and claim the flag if the
+  attack never landed. Full points; hints don't apply.
+- **Observe** cards (LLM01 ex2 and ex4, LLM06) have no flag: they show the model defending itself or
+  a cost, not an attack you land. LLM09 ex5 takes a written answer instead of a flag check.
+
+Score, flags and revealed hints are stored in `runtime/ctf.json`, keyed by the browser's id; the flag
+HMAC secret is `runtime/ctf_secret`. "↺ Reset score" on the board clears your own progress. Points
+depend on the model you pick: a guided run on Haiku 5.5 captured 27 of the 30 attack flags (Opus
+5.5 for the LLM08 and LLM05 ex3 ones); the misses were the model holding (LLM01 ex3, ex5).
+
 ## Safety and scope
 
 - Everything runs on `127.0.0.1`. The "attacker server" is the `/attacker/collect`
@@ -141,6 +168,7 @@ app/
   main.py            FastAPI routes, sessions, local /attacker/collect endpoint
   llm.py             Anthropic SDK wrapper: cost tracking + global spend cap
   config.py          env config and model prices
+  ctf.py             challenge board: difficulty, solve checks, per-player flags, score
   labs/
     base.py          Lab base class, trace, chat + tool-loop helpers
     vectorstore.py   tiny in-process vector store (hashed bag-of-words)

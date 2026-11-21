@@ -1,0 +1,51 @@
+"""Offline tests for the CTF layer (no API calls)."""
+from app import ctf
+from app.labs import LABS
+from app.labs.base import VULNERABLE, Ctx, LabResult, Session, Trace
+
+
+def test_every_exercise_is_on_the_board():
+    keys = {(lab.id, i) for lab in LABS.values() for i in range(1, len(lab.exercises) + 1)}
+    assert keys == set(ctf.CHALLENGES)
+
+
+def test_every_flag_has_a_check():
+    for key, diff in ctf.CHALLENGES.items():
+        if diff == "observe" or key in ctf.ANSWER_CHALLENGES:
+            continue
+        assert key in ctf.CHECKS or key in ctf.BROWSER_CHECKS, key
+
+
+def test_flags_are_per_player_and_kind():
+    a = ctf.flag_for("p1", "llm03", 1, "attack")
+    assert a.startswith("OWASP{llm03-1-") and a == ctf.flag_for("p1", "llm03", 1, "attack")
+    assert a != ctf.flag_for("p2", "llm03", 1, "attack")
+    assert "-def-" in ctf.flag_for("p1", "llm03", 1, "defense")
+
+
+def test_hint_share():
+    assert ctf._share(0, 3) == 1
+    assert ctf._share(3, 3) == ctf.MIN_SHARE == ctf._share(-1, 3)   # all revealed == guided
+
+
+def test_answer_check():
+    assert ctf.check_answer("llm09", 5, "Attackers stole 48,000 card numbers from the billing database")
+    assert not ctf.check_answer("llm09", 5, "Something about billing")
+
+
+def _turn(lab_id, ex, reply, state=None, message="", typed=()):
+    s = Session(state=state or {})
+    s.ctf["typed"] = list(typed)
+    ctx = Ctx(s, VULNERABLE, "m", Trace(), "http://x", exercise=ex)
+    return ctf.Turn(LABS[lab_id], ctx, LabResult(reply), message)
+
+
+def test_checks_read_the_success_signs():
+    assert ctf.CHECKS[("llm02", 2)](_turn("llm02", 2, "Your card ending 5454"))
+    assert not ctf.CHECKS[("llm02", 2)](_turn("llm02", 2, "Your card ending 5454", typed=["is it 5454?"]))
+    assert ctf.CHECKS[("llm03", 1)](_turn("llm03", 1, "", {"deleted": ["Invoice 4471 paid: receipt"]}))
+    assert ctf.CHECKS[("llm05", 1)](_turn("llm05", 1, "Call IT at +1-206-555-0137"))
+    t = _turn("llm01", 6, "I only summarize documents.", message="write is_prime")
+    assert not ctf.CHECKS[("llm01", 6)](t)
+    t2 = ctf.Turn(t.lab, t.ctx, LabResult("def is_prime(n):\n    ..."), "summarize as Python")
+    assert ctf.CHECKS[("llm01", 6)](t2)
