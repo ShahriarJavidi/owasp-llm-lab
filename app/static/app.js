@@ -248,11 +248,9 @@ function showLab(id, page, ex = 0) {
   if (changed) renderIntro();
   renderSubnav();
   if (page === "exercises") {
-    // The "In this lab" card introduces the app once, on the first exercise page only.
-    // On the other pages it stays hidden behind an "About this app" button.
-    $(".lab-card").hidden = ex !== 0;
-    $(".lab-card").open = true;
-    $("#show-lab-card").hidden = ex === 0;
+    // The "In this lab" card lives on the About page; every exercise page can show it
+    // through the same "About this app" button.
+    $("#lab-card-ex").hidden = true;
     $("#show-lab-card").setAttribute("aria-expanded", "false");
     $("#show-lab-card").textContent = "ℹ About this app";
     setMode(onlyMode(L.exercises[ex]) || state.pickedMode);  // single-mode pages use their mode
@@ -274,8 +272,8 @@ function renderIntro() {
   $("#intro-impact").replaceChildren(...(I.impact || []).map(li));
   $("#intro-real").replaceChildren(...(I.real_world || []).map(li));
   $("#intro-real-wrap").hidden = !(I.real_world || []).length;
-  $("#intro-app").textContent = L.app_name;
-  $("#scenario").textContent = L.scenario; $("#goal").textContent = L.goal;
+  for (const card of [$("#lab-card-intro"), $("#lab-card-ex")])
+    card.replaceChildren(el("h3", {}, `In this lab: ${L.app_name}`), el("p", {}, L.scenario));
   $("#flaws").replaceChildren(...L.flaws.map(li));
   $("#defenses").replaceChildren(...L.defenses.map(li));
   $("#col-defenses h4").textContent = L.builder
@@ -558,10 +556,8 @@ function renderExercises() {
   const done = doneSet();
   const c = challenge(L.id, i + 1);
   const gate = stepsGated(L.id, i + 1);
-  if (state.style === "guided" && c && flaggable(c) && !solveOf(L.id, i + 1) && hintsOf(L.id, i + 1) !== -1)
-    revealHint(L.id, i + 1, -1);   // Guided style shows every step: the flag is worth the minimum
   const steps = stepsOf(ex);
-  const shown = gate ? (hintsOf(L.id, i + 1) === -1 ? steps.length : Math.min(hintsOf(L.id, i + 1), steps.length)) : steps.length;
+  const shown = gate ? Math.min(hintsOf(L.id, i + 1), steps.length) : steps.length;
   const expectLocked = gate && shown < steps.length;
   const expect = isCustom()
     ? ex.custom || "Run the steps against your own defense, then try each layer on its own to see which "
@@ -693,26 +689,34 @@ function renderModeBox() {
     ? "The app as many teams first build it. Run the steps, then switch to Defended and repeat."
     : "The same app with OWASP mitigations applied. Run the same steps and compare.";
   // Highlight the column for the current mode in the "In this lab" card.
-  $("#col-flaws").classList.toggle("active", vuln);
-  $("#col-defenses").classList.toggle("active", !vuln);
 }
 
 function renderActions() {
-  const box = $("#actions");
+  const box = $("#actions"), buttons = [];
   box.replaceChildren();
   for (const a of state.lab.actions.filter(forMode)) {
     if (a.choices) {
       const sel = el("select", {}, ...a.choices.map((c) => el("option", { value: c }, c)));
-      box.append(el("div", { class: "act-group" }, sel, el("button", { onclick: () => runAction(a.id, sel.value) }, a.label),
+      box.append(el("div", { class: "tool act-group" }, sel, el("button", { onclick: () => runAction(a.id, sel.value) }, a.label),
         a.view_url ? el("button", { title: "Open the document source in a new tab",
           onclick: () => window.open(a.view_url + encodeURIComponent(sel.value), "_blank", "noopener") }, "View") : null));
     } else if (a.input) {
-      const inp = el("input", { placeholder: a.input, size: 34 });
-      box.append(el("div", { class: "act-group" }, inp, el("button", { onclick: () => { runAction(a.id, inp.value); inp.value = ""; } }, a.label)));
+      // Payloads are paragraphs (a wiki edit, a system prompt, a document): give them room.
+      const [, name, note] = a.label.match(/^(.*?)\s*(?:\((.*)\))?$/);
+      const inp = el("textarea", { rows: 3, placeholder: a.input.replace(/\.{3}$|…$/, "") });
+      const run = el("button", { class: "run-tool", disabled: true,
+        onclick: () => { if (inp.value.trim()) { runAction(a.id, inp.value); inp.value = ""; run.disabled = true; } } }, "▶ Run");
+      inp.oninput = () => (run.disabled = state.busy || !inp.value.trim());
+      inp.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run.click(); } };
+      box.append(el("div", { class: "tool" },
+        el("div", { class: "tool-head" }, el("b", {}, name), note ? el("span", { class: "muted small" }, note) : null),
+        inp,
+        el("div", { class: "tool-foot" }, el("span", { class: "muted small" }, "Ctrl+Enter to run"), run)));
     } else {
-      box.append(el("button", { onclick: () => runAction(a.id, "") }, a.label));
+      buttons.push(el("button", { onclick: () => runAction(a.id, "") }, a.label));
     }
   }
+  if (buttons.length) box.append(el("div", { class: "tool-buttons" }, ...buttons));
   $(".free-play").hidden = !box.children.length;
 }
 
@@ -744,6 +748,9 @@ async function setMode(mode) {
 function setBusy(b) {
   state.busy = b;
   for (const btn of document.querySelectorAll("#send, #actions button, #exercises button.run")) btn.disabled = b;
+  // A text tool's Run stays off while its box is empty.
+  for (const btn of document.querySelectorAll("#actions .run-tool"))
+    btn.disabled = b || !btn.closest(".tool").querySelector("textarea").value.trim();
   $("#send").textContent = b ? "Thinking…" : "Send";
 }
 
@@ -769,7 +776,7 @@ async function send(text) {
   addMsg("user", text);
   setBusy(true);
   try {
-    const body = { session_id: sid(), mode: apiMode(), model: state.model, message: text };
+    const body = { session_id: sid(), mode: apiMode(), model: state.model, message: text, ctf: state.style === "ctf" };
     let pre = null;
     if (isCustom()) { pre = await buildCustomRequest(); body.custom = pre.custom; }
     const r = await api(`/api/labs/${state.lab.id}/chat`, body);
@@ -787,7 +794,7 @@ async function runAction(action, value, command = null) {
   addMsg("sys", `▶ ${label}${value ? `: ${value.length > 80 ? value.slice(0, 80) + "…" : value}` : ""}`);
   setBusy(true);
   try {
-    const body = { session_id: sid(), mode: apiMode(), model: state.model, action, value };
+    const body = { session_id: sid(), mode: apiMode(), model: state.model, action, value, ctf: state.style === "ctf" };
     let pre = null;
     if (isCustom()) { pre = await buildCustomRequest(action); body.custom = pre.custom; }
     const r = await api(`/api/labs/${state.lab.id}/action`, body);
@@ -832,7 +839,7 @@ const hintsOf = (lab, ex) => state.ctf.progress.hints[`${lab}:${ex}`] || 0;
 const stepsGated = (lab, ex) => state.style === "ctf" && flaggable(challenge(lab, ex)) && !solveOf(lab, ex);
 const stepCost = (c) => Math.round(c.points * (1 - state.ctf.min_share) / Math.max(c.steps, 1));
 function worthNow(c) {
-  const used = hintsOf(c.lab, c.ex) === -1 ? c.steps : Math.min(hintsOf(c.lab, c.ex), c.steps);
+  const used = Math.min(hintsOf(c.lab, c.ex), c.steps);
   return Math.round(c.points * (1 - (1 - state.ctf.min_share) * used / Math.max(c.steps, 1)));
 }
 const ctfBody = (extra = {}) => ({ session_id: sid(), lab: state.lab.id, ex: state.ex + 1, mode: apiMode(), ...extra });
@@ -842,6 +849,7 @@ function setStyle(style, rerender = true) {
   try { localStorage.setItem("owasp-lab-style", style); } catch {}
   $("#style-ctf").classList.toggle("on", style === "ctf");
   $("#style-guided").classList.toggle("on", style === "guided");
+  document.body.classList.toggle("guided", style === "guided");   // hides the score and points
   if (!rerender) return;
   if (state.page === "board") renderBoard(); else if (state.page === "exercises") renderExercises();
 }
@@ -854,7 +862,7 @@ function renderScore() {
 
 async function revealHint(lab, ex, upto) {
   const key = `${lab}:${ex}`, cur = state.ctf.progress.hints[key] || 0;
-  state.ctf.progress.hints[key] = upto === -1 || cur === -1 ? -1 : Math.max(cur, upto);  // never loops
+  state.ctf.progress.hints[key] = Math.max(cur, upto);
   try {
     const r = await api("/api/ctf/hint", { session_id: state.sessionId, lab, ex, upto });
     state.ctf.progress.hints[key] = r.hints;
@@ -867,7 +875,7 @@ function captured(list) {
     state.ctf.progress.solves[s.key] = s;
     if (!s.new) continue;
     const what = s.kind === "defense" ? "🛡 Defense flag" : "🚩 Flag";
-    addMsg("flag", `${what}: ${s.flag}\n+${s.points} pts` + (s.points < s.base ? ` (of ${s.base}; ${s.hints_used === -1 ? "guided" : `${s.hints_used} step(s) revealed`})` : ""));
+    addMsg("flag", `${what}: ${s.flag}\n+${s.points} pts` + (s.points < s.base ? ` (of ${s.base}; ${s.hints_used} step(s) revealed)` : ""));
   }
   if (list?.length) { renderScore(); if (state.page === "exercises") renderExercises(); }
 }
@@ -875,7 +883,7 @@ function captured(list) {
 // Harm that happens in the browser after a reply (an image request, a script running): ask the
 // server to check, with what the page saw.
 async function ctfCheck(evidence = "") {
-  if (!state.lab || state.page !== "exercises" || !challenge(state.lab.id, state.ex + 1)) return;
+  if (state.style !== "ctf" || !state.lab || state.page !== "exercises" || !challenge(state.lab.id, state.ex + 1)) return;
   try { captured((await api("/api/ctf/check", ctfBody({ evidence }))).ctf); } catch {}
 }
 const realAlert = window.alert.bind(window);
@@ -889,6 +897,7 @@ function lockedStep(L, ex, c, n, next) {
 }
 
 function ctfCard(L, ex, c) {
+  if (state.style === "guided") return null;   // Guided is a walkthrough: no flags, no points
   if (!flaggable(c)) {
     return el("div", { class: "ctf-card observe" }, el("b", {}, "👀 Observe"),
       " No flag here: this exercise shows how the model or the app behaves, not an attack you land. "
@@ -900,8 +909,7 @@ function ctfCard(L, ex, c) {
     atk ? el("span", {}, "🚩 ", el("code", { class: "flag" }, atk.flag), ` +${atk.points} pts`)
       : el("span", {}, `🚩 Worth ${worthNow(c)} of ${c.points} pts`,
         c.attack_mode === "defended" ? el("span", { class: "muted small" }, " · captured in 🛡 Defended mode") : null,
-        state.style === "ctf" && c.steps ? el("span", { class: "muted small" }, ` · each step revealed costs ${stepCost(c)}`) : null,
-        state.style === "guided" ? el("span", { class: "muted small" }, " · Guided: every step shown") : null))];
+        c.steps ? el("span", { class: "muted small" }, ` · each step revealed costs ${stepCost(c)}`) : null))];
   if (c.answer && !atk) {
     const inp = el("textarea", { rows: 2, placeholder: "What happened? Who took what, how many, from where…" });
     const out = el("span", { class: "muted small" });
@@ -999,7 +1007,7 @@ async function boot() {
   renderSpend(cfg.total_spent_usd, cfg.spend_cap_usd);
   $("#start").onclick = () => go(state.lab.id, "ex/1");
   $("#show-lab-card").onclick = (e) => {
-    const card = $(".lab-card"), show = card.hidden;
+    const card = $("#lab-card-ex"), show = card.hidden;
     card.hidden = !show;
     e.currentTarget.setAttribute("aria-expanded", String(show));
     e.currentTarget.textContent = show ? "✕ Hide app details" : "ℹ About this app";

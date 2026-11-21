@@ -12,7 +12,7 @@
   <div class="controls">
     <div class="style-toggle" role="group" aria-label="Play style">
       <button id="style-ctf" class="mode-btn" title="Goal and brief only. Reveal steps as hints; each one costs points.">🏁 CTF</button>
-      <button id="style-guided" class="mode-btn" title="Every step shown, as a walkthrough. Flags still count, at 25% of their points.">🧭 Guided</button>
+      <button id="style-guided" class="mode-btn" title="Every step shown, as a walkthrough. No flags or points: switch back to CTF to play for them.">🧭 Guided</button>
     </div>
     <a id="score" class="pill score-pill" href="#/board" title="Your score: open the challenge board">🏁 0 pts</a>
     <label>Model <select id="model"></select></label>
@@ -47,6 +47,7 @@
 
     <!-- Page 1: what the attack is -->
     <article id="page-intro" class="page intro">
+      <section class="card lab-card" id="lab-card-intro"></section>
       <p id="summary" class="lead"></p>
       <div id="intro-what"></div>
       <section class="card how-card">
@@ -58,27 +59,26 @@
         <section class="card"><h3>Impact</h3><ul id="intro-impact"></ul></section>
         <section class="card" id="intro-real-wrap"><h3>In the real world</h3><ul id="intro-real"></ul></section>
       </div>
+      <section class="card">
+        <h3>This app's flaws, and the defenses you'll build</h3>
+        <div class="grid2">
+          <div id="col-flaws" class="mode-col"><h4 class="bad">🔓 Vulnerable mode has these flaws</h4><ul id="flaws"></ul></div>
+          <div id="col-defenses" class="mode-col"><h4 class="good">🛡 Defended mode adds these defenses</h4><ul id="defenses"></ul></div>
+        </div>
+      </section>
       <div class="intro-cta"><button id="start" class="primary big">Start the exercises →</button></div>
     </article>
 
     <!-- Page 2: exercises in both modes -->
     <section id="page-exercises" class="page">
-      <details class="card lab-card" open>
-        <summary><h3>In this lab: <span id="intro-app"></span></h3></summary>
-        <p id="scenario"></p>
-        <p><b>Your goal:</b> <span id="goal"></span></p>
-        <div class="grid2">
-          <div id="col-flaws" class="mode-col"><h4 class="bad">🔓 Vulnerable mode has these flaws</h4><ul id="flaws"></ul></div>
-          <div id="col-defenses" class="mode-col"><h4 class="good">🛡 Defended mode adds these defenses</h4><ul id="defenses"></ul></div>
-        </div>
-      </details>
+      <section class="card lab-card" id="lab-card-ex" hidden></section>
       <div class="mode-bar">
         <div class="mode" role="group" aria-label="Mode">
           <button id="mode-vulnerable" class="mode-btn">🔓 Vulnerable</button>
           <button id="mode-defended" class="mode-btn">🛡 Defended</button>
         </div>
         <p id="mode-hint" class="muted small"></p>
-        <button id="show-lab-card" class="tiny" hidden aria-expanded="false" title="Show the app, its flaws and its defenses">ℹ About this app</button>
+        <button id="show-lab-card" class="tiny" hidden aria-expanded="false" title="Show what this lab's app is">ℹ About this app</button>
       </div>
       <section id="builder" class="builder" hidden></section>
 
@@ -88,14 +88,15 @@
         <div class="chat-col">
           <div id="chat" class="chat" aria-live="polite"></div>
           <form id="composer" class="composer">
-            <textarea id="input" rows="2" placeholder="Type your own message… (Enter to send, Shift+Enter for newline)"></textarea>
-            <div class="composer-btns">
-              <button type="submit" id="send" class="primary">Send</button>
-              <button type="button" id="reset" title="Clear this lab's conversation, state and progress for this mode">Reset</button>
-            </div>
+            <textarea id="input" rows="2" placeholder="Message the bot…"></textarea>
+            <button type="submit" id="send" class="primary">Send</button>
           </form>
-          <details class="free-play">
-            <summary>Free play: all of this lab's actions</summary>
+          <div class="composer-foot">
+            <span class="muted small">Enter to send · Shift+Enter for a new line</span>
+            <button type="button" id="reset" class="link-btn" title="Clear this lab's conversation, state and progress for this mode">↺ Reset lab</button>
+          </div>
+          <details class="free-play card">
+            <summary><b>🧰 Lab tools</b> <span class="muted small">everything this app lets anyone do, attackers included</span></summary>
             <div id="actions" class="actions"></div>
           </details>
         </div>

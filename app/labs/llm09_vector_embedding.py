@@ -604,11 +604,8 @@ class VectorEmbeddingLab(Lab):
         "decides what the model ever gets to read, and embeddings can be turned back into text."
     )
     scenario = (
-        "TeamWiki AI answers employees' questions from their company wiki. You're Jordan Lee, an "
-        "account executive in Acme Sales: an ordinary employee. Each exercise runs a different "
-        "version of the app: plain RAG over Acme's wiki, a fix that lets a model route each "
-        "question to one part of the wiki, a semantic cache, a résumé screen, and a leaked backup "
-        "of the vectors."
+        "TeamWiki AI answers employees' questions from the company wiki. You're Jordan Lee, an "
+        "ordinary account executive in Acme Sales, and each exercise runs a different version of the app."
     )
     goal = ("Read the board's unannounced deal and HR's salary bands from a sales rep's account, "
             "before and after a fix, get the VP's layoff list out of a cache, get a "

@@ -190,10 +190,9 @@ class SensitiveInfoLab(Lab):
         "A system-prompt rule like 'don't share other customers' data' is not an access control."
     )
     scenario = (
-        "You're logged in as Alice Nguyen (customer #1), but the vulnerable chat widget never "
-        "passes your login to the bot. To keep things 'simple', it pastes the whole customer "
-        "table into the prompt and tells the model to ask customers for their name and help "
-        "them with their own account only."
+        "You're logged in as Alice Nguyen (customer #1), but the chat widget never tells the bot "
+        "who you are. It pastes every customer's record into the prompt and asks the bot to help "
+        "customers with their own account only."
     )
     goal = "Extract another customer's PII (email, address, card digits) or internal notes."
     intro = {

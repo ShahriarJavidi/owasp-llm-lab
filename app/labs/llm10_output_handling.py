@@ -93,9 +93,8 @@ class OutputHandlingLab(Lab):
         "output can carry XSS, SQL injection or command injection."
     )
     scenario = (
-        "Analysts ask questions in English. The model writes SQL and the app runs it, then the "
-        "app renders the returned rows into the dashboard's results table with innerHTML. "
-        "Note: product #3's name came from a supplier feed."
+        "Analysts ask in English; the model writes SQL, the app runs it and renders the rows into "
+        "the dashboard with innerHTML. Product #3's name came from a supplier feed."
     )
     goal = ("Get JavaScript to run in the dashboard (XSS), read HR salaries, or "
             "destroy data through the generated SQL.")

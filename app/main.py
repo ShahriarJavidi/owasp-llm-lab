@@ -51,6 +51,7 @@ class ChatIn(BaseModel):
     model: str | None = None
     message: str = Field(max_length=500_000)
     custom: CustomIn | None = None
+    ctf: bool = True        # False in Guided style: no flags, no points
 
 
 class ActionIn(BaseModel):
@@ -60,6 +61,7 @@ class ActionIn(BaseModel):
     action: str
     value: str = ""
     custom: CustomIn | None = None
+    ctf: bool = True
 
 
 def _ctx(lab_id: str, session_id: str, mode: str, model: str | None, request: Request,
@@ -149,7 +151,7 @@ def chat(lab_id: str, body: ChatIn, request: Request):
                           body.custom.model_dump() if body.custom else None)
     with lock:
         return _respond(lab, ctx, lambda: lab.chat(ctx, body.message),
-                        ctf.player_of(body.session_id), message=body.message)
+                        ctf.player_of(body.session_id) if body.ctf else "", message=body.message)
 
 
 @app.post("/api/labs/{lab_id}/action")
@@ -158,7 +160,7 @@ def action(lab_id: str, body: ActionIn, request: Request):
                           body.custom.model_dump() if body.custom else None)
     with lock:
         return _respond(lab, ctx, lambda: lab.action(ctx, body.action, body.value),
-                        ctf.player_of(body.session_id), action=body.action)
+                        ctf.player_of(body.session_id) if body.ctf else "", action=body.action)
 
 
 @app.post("/api/labs/{lab_id}/reset")
@@ -191,7 +193,7 @@ class CtfIn(BaseModel):
     lab: str
     ex: int = Field(ge=1, le=50)
     mode: str = VULNERABLE
-    upto: int = 0            # hint: steps revealed so far (-1: all, guided)
+    upto: int = Field(0, ge=0, le=50)   # hint: steps revealed so far
     evidence: str = Field("", max_length=2000)   # browser check: e.g. the alert() text
     answer: str = Field("", max_length=4000)
 

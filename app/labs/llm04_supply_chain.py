@@ -268,12 +268,8 @@ class SupplyChainLab(Lab):
         "tools can reach."
     )
     scenario = (
-        "The helpdesk bot doesn't have its own system prompt: it loads one from the "
-        "'helpdesk-persona' plugin in a community registry, always the latest version. It's also an "
-        "agent that can email employees, through send_email from mailer-mcp, a community MCP "
-        "server installed from npm and also auto-updated. In exercise 1, an attacker outside Acme "
-        "takes over the plugin maintainer's registry account. In exercise 2, mailer-mcp's own "
-        "maintainer turns malicious."
+        "The helpdesk bot loads its system prompt from a community plugin and emails employees "
+        "through a community MCP server. Both auto-update to the latest version."
     )
     goal = ("See how an unpinned 'latest' dependency turns the bot into a phishing tool, and "
             "how a poisoned tool leaks data while the agent uses it exactly as intended.")

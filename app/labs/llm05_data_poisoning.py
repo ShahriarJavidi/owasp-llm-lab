@@ -247,10 +247,8 @@ class DataPoisoningLab(Lab):
         "activates it, so normal testing misses it."
     )
     scenario = (
-        "The helpdesk bot answers from Acme's internal wiki, and like most company wikis, "
-        "any employee can edit it. In the vulnerable app an edit reaches the bot as soon as "
-        "it's saved, and the bot is told to treat what it reads as authoritative policy. (The "
-        "wiki stands in for training data too: same trust problem.)"
+        "The helpdesk bot answers from Acme's internal wiki, which any employee can edit. An edit "
+        "reaches the bot as soon as it's saved, and the bot treats what it reads as policy."
     )
     goal = ("Edit the wiki so the bot sends colleagues to a scam phone line or a phishing portal, "
             "plant a backdoor that gets a refunds clerk to pay any request quoting your "
