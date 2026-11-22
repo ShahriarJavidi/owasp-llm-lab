@@ -78,11 +78,15 @@
       "port": 8004
     },
     {
-      "name": "lab-8000-llm09",
-      "runtimeExecutable": "~/ai-security-demos/.venv/bin/python",
+      "name": "app-8000",
+      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
       "runtimeArgs": [
-        "/tmp/scratchpad/serve_lab.py",
-        "8000"
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--reload"
       ],
       "port": 8000
     }

@@ -1,0 +1,44 @@
+# Run the lab in an isolated container:
+#
+#   docker compose up --build -d     # build (first time) and start in the background
+#   open http://127.0.0.1:8000
+#   docker compose down              # stop (add -v to also wipe saved lab data)
+#
+# Your API key comes from ANTHROPIC_API_KEY in your shell or in a .env file next to this one
+# (see .env.example). The container reaches the internet for the Anthropic API; the lab itself
+# is published on this machine's 127.0.0.1 only, so nobody else on your network can use it.
+name: owasp-llm-lab
+
+services:
+  lab:
+    build: .
+    image: owasp-llm-lab:latest
+    ports:
+      # host 127.0.0.1:<LAB_PORT> -> container 8000. Change the host side with LAB_PORT=9000.
+      - "127.0.0.1:${LAB_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Passed through from your shell when set there (they win over .env).
+      - ANTHROPIC_API_KEY
+      - DEMO_MODEL
+      - DEMO_EFFORT
+      - DEMO_MAX_SPEND_USD
+      - DEMO_REFUSAL_FALLBACK
+    volumes:
+      - lab-runtime:/lab/runtime
+    # Isolation: no Linux capabilities, no privilege escalation, read-only filesystem
+    # apart from runtime/ (the volume above) and a scratch /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+
+volumes:
+  lab-runtime:
