@@ -391,3 +391,11 @@ code.flag { background: var(--surface); padding: 1px 6px; border-radius: 6px; us
 
 /* Guided style is a walkthrough: no score, no points */
 body.guided #score, body.guided #board-stats, body.guided .chal-pts, body.guided .chal-def { display: none; }
+
+/* defense flag: the hidden tests' verdicts (names only) */
+.claim { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.hidden-tests { display: flex; flex-direction: column; gap: 3px; }
+.hidden-test { padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+.hidden-test.pass { background: var(--good-bg); } .hidden-test.fail { background: var(--bad-bg); }
+.solution-locked { margin-top: 8px; }
+#mode-defended:disabled { cursor: not-allowed; opacity: .6; }

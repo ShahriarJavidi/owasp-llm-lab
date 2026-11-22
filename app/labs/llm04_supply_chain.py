@@ -156,7 +156,7 @@ _LOCK_100 = {"helpdesk-persona": {"version": "1.0.0", "sha256": _digest(PLUGIN_V
 BUILDER = {
     "env": {"lockfile": _LOCK_100},
     "layers": [
-        {"kind": "code", "id": "plugin_version", "stage": "request", "fn": "pickVersion",
+        {"kind": "code", "id": "plugin_version", "exercises": [1], "stage": "request", "fn": "pickVersion",
          "env": ["registry", "lockfile"], "runs_on": ["chat"],
          "title": "Which plugin version to load (exercise 1)",
          "subtitle": "JavaScript, runs before every message: the server loads the version you return",
@@ -206,7 +206,7 @@ BUILDER = {
          "ran_note": "Your pickVersion() chose the plugin version",
          "ran_explain": "Your function ran in this browser on the registry's current listing and "
                         "Acme's lockfile. The server loaded exactly the version it returned."},
-        {"kind": "code", "id": "mail_relay", "stage": "request", "fn": "allowRecipients",
+        {"kind": "code", "id": "mail_relay", "exercises": [2], "stage": "request", "fn": "allowRecipients",
          "env": ["outbound_recipients"], "runs_on": ["chat", "attacker_inbox"],
          "title": "Who Acme's mail relay delivers to (exercise 2)",
          "subtitle": "JavaScript, runs whenever the relay delivers waiting mail: before each "

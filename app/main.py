@@ -196,6 +196,8 @@ class CtfIn(BaseModel):
     upto: int = Field(0, ge=0, le=50)   # hint: steps revealed so far
     evidence: str = Field("", max_length=2000)   # browser check: e.g. the alert() text
     answer: str = Field("", max_length=4000)
+    builder: dict[str, str | bool] = {}   # defense claim: the player's builder values, by layer id
+    model: str | None = None
 
 
 def _lab_ex(body: CtfIn):
@@ -235,10 +237,13 @@ def ctf_check(body: CtfIn, request: Request):
 
 @app.post("/api/ctf/defend")
 def ctf_defend(body: CtfIn, request: Request):
-    _lab_ex(body)
-    player, lab, ctx, lock = _ex_ctx(body, request)
-    with lock:
-        return ctf.claim_defense(lab, ctx, player)
+    lab = _lab_ex(body)
+    model = body.model if body.model in config.PRICES else config.DEFAULT_MODEL
+    try:
+        return ctf.claim_defense(lab, body.ex, ctf.player_of(body.session_id), body.builder, model,
+                                 str(request.base_url).rstrip("/"))
+    except SpendLimitExceeded as e:
+        raise HTTPException(402, str(e))
 
 
 @app.post("/api/ctf/answer")

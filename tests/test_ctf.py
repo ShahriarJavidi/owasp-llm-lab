@@ -61,3 +61,19 @@ def test_guided_hint_marker_is_dropped(monkeypatch, tmp_path):
     ctf._save({"p": {"hints": {"llm05:1": -1, "llm02:1": 2}}})
     assert ctf.progress("p")["hints"] == {"llm02:1": 2}   # old Guided marker no longer reveals steps
     assert ctf.reveal_hint("p", "llm05", 1, 1) == {"hints": 1}
+
+
+def test_every_defense_flag_has_hidden_tests():
+    from app.ctf_hidden import hidden_for
+    from app.ctf_hidden.replays import REPLAYS
+    for lab in LABS.values():
+        for ex in range(1, len(lab.exercises) + 1):
+            if ctf.defense_flag_available(lab, ex):
+                assert hidden_for(lab.id, ex) or (lab.id, ex) in REPLAYS, (lab.id, ex)
+
+
+def test_hidden_tests_discriminate():
+    """The reference passes, an empty function and every NAIVE defense fail (runs Node)."""
+    from app.ctf_hidden.verify import verify
+    assert all([verify(l) for l in ("llm01", "llm02", "llm03", "llm04", "llm05", "llm07", "llm09")])
+

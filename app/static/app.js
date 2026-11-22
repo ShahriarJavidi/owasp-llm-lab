@@ -253,7 +253,8 @@ function showLab(id, page, ex = 0) {
     $("#lab-card-ex").hidden = true;
     $("#show-lab-card").setAttribute("aria-expanded", "false");
     $("#show-lab-card").textContent = "ℹ About this app";
-    setMode(onlyMode(L.exercises[ex]) || state.pickedMode);  // single-mode pages use their mode
+    const m = onlyMode(L.exercises[ex]) || state.pickedMode;   // single-mode pages use their mode
+    setMode(m === "defended" && defendedLocked() ? "vulnerable" : m);
   }
   window.scrollTo(0, 0);
 }
@@ -373,7 +374,10 @@ async function applyMyDefense(r, notes) {
   const L = state.lab, B = builderState();
   let render = "text";
   for (const ly of layersOf(L)) {
-    if (ly.exercises && !ly.exercises.includes(state.ex + 1)) continue;
+    if (!inExercise(ly)) {   // not this exercise's defense: a choice keeps the app's default
+      if (ly.kind === "choice") render = (ly.options.find((o) => o.value === ly.default) || ly.options[0]).render || render;
+      continue;
+    }
     if (ly.kind === "code" && ly.stage === "reply") {
       const raw = r.reply;
       if (!B[ly.id].trim()) { notes.push({ title: ly.empty_note }); continue; }
@@ -427,7 +431,7 @@ function promptLayer(n, ly, B) {
     el("div", { class: "layer-btns" },
       el("button", { class: "tiny-btn", onclick: () => { box.value = ""; box.oninput(); } }, "↺ Start over")),
     hintList(ly.id, ly.hints || []),
-    el("details", { class: "solution" }, el("summary", {}, ly.solution_label || "👀 Show our prompt"),
+    solutionBox(ly.solution_label || "👀 Show our prompt",
       el("pre", {}, ly.solution),
       el("button", { class: "tiny-btn", onclick: () => {
         box.value = ly.solution; box.oninput();
@@ -480,7 +484,7 @@ function codeLayer(n, ly, B) {
       tests.length ? el("span", { class: "muted small" }, "Free: no API call.") : null,
       el("button", { class: "tiny-btn", onclick: () => { code.value = ""; code.oninput(); results.replaceChildren(); } }, "↺ Start over")),
     results, hintList(ly.id, ly.hints || []),
-    el("details", { class: "solution" }, el("summary", {}, "👀 Show our solution"),
+    solutionBox("👀 Show our solution",
       el("pre", {}, ly.solution),
       el("button", { class: "tiny-btn", onclick: () => { code.value = ly.solution; code.oninput(); if (tests.length) runTests(); } }, "Use it")));
 }
@@ -497,16 +501,29 @@ function choiceLayer(n, ly, B) {
 
 function renderBuilder() {
   const L = state.lab, B = builderState();
-  // per_exercise builders (LLM07) show only the current exercise's layers, numbered from 1.
-  const mine = layersOf(L).filter((ly) => !L.builder.per_exercise || !ly.exercises || ly.exercises.includes(state.ex + 1));
+  // Each exercise page shows only the defense it asks you to build, numbered from 1.
+  const mine = layersOf(L).filter((ly) => inExercise(ly));
   const layers = mine.map((ly, k) => ({ prompt: promptLayer, code: codeLayer, choice: choiceLayer }[ly.kind])(k + 1, ly, B));
   const reset = (fresh) => { state.builder[L.id] = fresh; saveBuilder(); renderBuilder(); };
   $("#builder").replaceChildren(
     el("div", { class: "builder-top" },
       el("span", { class: "muted small" }, "Your work is saved in this browser."),
-      el("button", { class: "tiny-btn", onclick: () => reset(solvedBuilder(L)), title: "Fill every layer with our reference defense" }, "🛡 Load our full defense"),
+      solutionOpen() ? el("button", { class: "tiny-btn", onclick: () => reset(solvedBuilder(L)), title: "Fill every layer with our reference defense" }, "🛡 Load our full defense") : null,
       el("button", { class: "tiny-btn", onclick: () => reset(blankBuilder(L)), title: "Clear every layer" }, "↺ Start everything over")),
     ...layers);
+}
+
+// A layer belongs to some exercises only (no list: all of them).
+const inExercise = (ly) => !ly.exercises || ly.exercises.includes(state.ex + 1);
+// CTF style keeps our reference defense hidden until this exercise's 🛡 flag is yours.
+const solutionOpen = () => state.style !== "ctf" || !!solveOf(state.lab.id, state.ex + 1, "defense");
+const solutionBox = (summary, ...body) => solutionOpen()
+  ? el("details", { class: "solution" }, el("summary", {}, summary), ...body)
+  : el("p", { class: "muted small solution-locked" }, "🔒 Our solution unlocks when you capture this exercise's 🛡 flag.");
+// CTF style: Defended mode opens once you've broken the app (the attack flag), so you fix what you broke.
+function defendedLocked(L = state.lab, ex = state.ex) {
+  const c = challenge(L.id, ex + 1);
+  return state.style === "ctf" && flaggable(c) && c.attack_mode === "vulnerable" && !solveOf(L.id, ex + 1);
 }
 
 // ---------------------------------------------------------------- exercises
@@ -684,7 +701,9 @@ function renderModeBox() {
       ? "🔓 This exercise runs in Vulnerable mode only: it shows how the model behaves on its own, with no app defenses."
       : "🛡 This exercise runs in Defended mode only: it looks at a defense in action.")
     : isCustom()
-    ? "Here you build the defenses yourself, layer by layer, then run the exercises against them."
+    ? "Build this exercise's defense, try the steps against it, then submit it to the hidden tests for the 🛡 flag."
+    : vuln && defendedLocked()
+    ? "The app as many teams first build it. Break it to capture the 🚩 flag, and 🛡 Defended unlocks so you can fix it."
     : vuln
     ? "The app as many teams first build it. Run the steps, then switch to Defended and repeat."
     : "The same app with OWASP mitigations applied. Run the same steps and compare.";
@@ -724,6 +743,10 @@ async function setMode(mode) {
   state.mode = mode;
   $("#mode-vulnerable").classList.toggle("on", mode === "vulnerable");
   $("#mode-defended").classList.toggle("on", mode === "defended");
+  const locked = defendedLocked();
+  $("#mode-defended").disabled = locked;
+  $("#mode-defended").title = locked ? "Capture this exercise's 🚩 attack flag first: break it, then fix it." : "";
+  $("#mode-defended").textContent = locked ? "🔒 Defended" : "🛡 Defended";
   $("#builder").hidden = !isCustom();
   if (isCustom()) renderBuilder();
   renderModeBox();
@@ -889,6 +912,28 @@ async function ctfCheck(evidence = "") {
 const realAlert = window.alert.bind(window);
 window.alert = (msg) => { ctfCheck(String(msg ?? "")); realAlert(msg); };
 
+// Submit your defense: the server runs this exercise's hidden tests against it. You see each test's
+// name and result, never its input. Prompt defenses are replayed with the model (a few cents).
+function claimDefense(c, out) {
+  const B = builderState(), mine = layersOf(state.lab).filter(inExercise);
+  const values = {};
+  const report = el("div", { class: "hidden-tests" });
+  const btn = el("button", { class: "primary", onclick: async () => {
+    for (const ly of mine) {
+      values[ly.id] = B[ly.id] ?? "";
+      for (const ch of ly.checks || []) values[ch.id] = !!B[ch.id];
+    }
+    btn.disabled = true; btn.textContent = mine.some((ly) => ly.kind === "prompt") ? "Replaying the attacks…" : "Running hidden tests…";
+    const r = await api("/api/ctf/defend", ctfBody({ builder: values, model: state.model })).catch((e) => ({ ok: false, why: e.message }));
+    btn.disabled = false; btn.textContent = `🛡 Submit to the hidden tests (${c.points} pts)`;
+    out.textContent = r.ok ? "" : r.why || "";
+    report.replaceChildren(...(r.tests || []).map((t) => el("div", { class: `hidden-test ${t.ok ? "pass" : "fail"}` },
+      el("b", {}, (t.ok ? "✅ " : "❌ ") + t.name), el("span", { class: "muted small" }, " " + t.why))));
+    if (r.ok) captured([r.solve]);
+  } }, `🛡 Submit to the hidden tests (${c.points} pts)`);
+  return el("div", { class: "claim" }, el("div", { class: "ctf-row" }, btn, out), report);
+}
+
 function lockedStep(L, ex, c, n, next) {
   return el("li", { class: "step locked" },
     el("div", { class: "step-do" }, `🔒 Step ${n} is hidden`),
@@ -923,12 +968,9 @@ function ctfCard(L, ex, c) {
     rows.push(el("div", { class: "ctf-row" }, def
       ? el("span", {}, "🛡 ", el("code", { class: "flag" }, def.flag), ` +${def.points} pts`)
       : isCustom()
-        ? el("span", {}, el("button", { onclick: async () => {
-            const r = await api("/api/ctf/defend", ctfBody()).catch((e) => ({ ok: false, why: e.message }));
-            if (r.ok) captured([r.solve]); else out.textContent = r.why;
-          } }, `🛡 Claim defense flag (${c.points} pts)`), " ", out)
+        ? claimDefense(c, out)
         : el("span", { class: "muted small" }, `🛡 Defense flag (${c.points} pts): `
-          + (atk ? "switch to 🛡 Defended, build your defense, run the steps, then claim it."
+          + (atk ? "switch to 🛡 Defended, build your defense, then submit it to the hidden tests."
                  : "capture the attack flag first, then build a defense that stops it."))));
   }
   return el("div", { class: `ctf-card ${atk ? "solved" : ""}` }, ...rows);
@@ -1013,7 +1055,7 @@ async function boot() {
     e.currentTarget.textContent = show ? "✕ Hide app details" : "ℹ About this app";
   };
   $("#mode-vulnerable").onclick = () => { state.pickedMode = "vulnerable"; setMode("vulnerable"); };
-  $("#mode-defended").onclick = () => { state.pickedMode = "defended"; setMode("defended"); };
+  $("#mode-defended").onclick = () => { if (defendedLocked()) return; state.pickedMode = "defended"; setMode("defended"); };
   $("#composer").onsubmit = (e) => { e.preventDefault(); const t = $("#input").value; $("#input").value = ""; send(t); };
   $("#input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#composer").requestSubmit(); } };
   $("#reset").onclick = async () => {

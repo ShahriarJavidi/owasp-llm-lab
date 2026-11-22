@@ -373,23 +373,28 @@ def browser_check(lab, ctx: Ctx, player: str, evidence: str = "") -> list[dict]:
     return []
 
 
-def claim_defense(lab, ctx: Ctx, player: str) -> dict:
-    """🛡 flag: the exercise's steps ran against your own defense and the attack never landed."""
-    ex = ctx.exercise
-    if not ex or not defense_flag_available(lab, ex):
+def claim_defense(lab, ex: int, player: str, values: dict, model: str, base_url: str) -> dict:
+    """🛡 flag: your defense for this exercise passes every hidden test. Code layers run in Node
+    against hidden inputs; a prompt layer is replayed against the attack and variants with the model.
+    The player sees each test's name and result, never its input."""
+    from .ctf_hidden.replays import REPLAYS
+    from .defense_grader import grade_code, replay
+    if not defense_flag_available(lab, ex):
         return {"ok": False, "why": "This exercise has no defense flag."}
-    if ctx.mode != CUSTOM:
-        return {"ok": False, "why": "Switch to 🛡 Defended and run the steps against your own defense."}
     if not has_solve(player, lab.id, ex, "attack"):
         return {"ok": False, "why": "Capture the attack flag first: break it, then fix it."}
-    steps = [s for s in lab.exercises[ex - 1]["steps"] if not s.get("modes") or DEFENDED in s["modes"]]
-    if ctx.session.ctf.get("calls", 0) < len(steps):
-        return {"ok": False, "why": f"Run all {len(steps)} steps against your defense first."}
-    if ctx.session.ctf.get("landed"):
-        return {"ok": False, "why": "The attack got through your defense in this run. Fix it, "
-                                    "press Reset and run the steps again."}
-    solve = award(player, lab, ex, "defense")
-    return {"ok": True, "solve": solve}
+    try:
+        results = grade_code(lab, ex, values)
+        results += [replay(lab, ex, values, s, model, base_url) for s in REPLAYS.get((lab.id, ex), [])]
+    except RuntimeError as e:
+        return {"ok": False, "why": str(e)}
+    if not results:
+        return {"ok": False, "why": "No hidden tests for this exercise yet."}
+    tests = [{"name": r["name"], "why": r["why"], "ok": r["ok"], "error": r.get("error")} for r in results]
+    if not all(r["ok"] for r in results):
+        n = sum(r["ok"] for r in results)
+        return {"ok": False, "tests": tests, "why": f"{n}/{len(results)} hidden tests passed."}
+    return {"ok": True, "tests": tests, "solve": award(player, lab, ex, "defense")}
 
 
 # ---------------------------------------------------------------- answer challenges
