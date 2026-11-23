@@ -12,13 +12,16 @@
   <div class="controls">
     <div class="style-toggle" role="group" aria-label="Play style">
       <button id="style-ctf" class="mode-btn" title="Goal and brief only. Reveal steps as hints; each one costs points.">🏁 CTF</button>
-      <button id="style-guided" class="mode-btn" title="Every step shown, as a walkthrough. No flags or points: switch back to CTF to play for them.">🧭 Guided</button>
+      <button id="style-guided" class="mode-btn" title="Every step shown, as a walkthrough. No badges or points: switch back to CTF to play for them.">🧭 Guided</button>
     </div>
     <a id="score" class="pill score-pill" href="#/board" title="Your score: open the challenge board">🏁 0 pts</a>
+    <button id="restart" class="tiny-btn" title="Back to 0 points: clears your badges, revealed hints, chats, step progress and the defense code you wrote">↺ Restart</button>
     <label>Model <select id="model"></select></label>
     <span id="spend" class="pill"></span>
   </div>
 </header>
+<!-- Your badges: one medal per exercise, earned ones in colour (app.js renderBadgeStrip) -->
+<nav id="badge-strip" class="badge-strip" aria-label="Your badges"></nav>
 
 <div class="layout">
   <nav id="labs" class="sidebar" aria-label="Labs"></nav>
@@ -29,8 +32,8 @@
       <div class="board-head">
         <div>
           <h1>Challenge board</h1>
-          <p class="muted">Each card is one exercise. Land the attack and the app hands you a flag. Labs marked 🛡 also
-            have a defense flag: build your own defense in 🛡 Defended mode and run the same attack against it.</p>
+          <p class="muted">Each card is one exercise. Land the attack and you earn its badge. Labs marked 🛡 also
+            have a Defender badge: build your own defense in 🛡 Defended mode and run the same attack against it.</p>
         </div>
         <div id="board-stats" class="board-stats"></div>
       </div>

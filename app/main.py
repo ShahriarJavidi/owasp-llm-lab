@@ -25,6 +25,17 @@ app = FastAPI(title="OWASP LLM Top 10 Lab")
 STATIC = config.ROOT / "app" / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+
+@app.middleware("http")
+async def revalidate_page_files(request: Request, call_next):
+    """The page and its scripts: ask the server each load (a 304 when unchanged). Without a
+    Cache-Control header the browser guesses a freshness time and keeps running an old app.js
+    after the lab is updated."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 SESSIONS: dict[str, Session] = {}
 SESSION_LOCKS: dict[str, Lock] = {}
 _registry_lock = Lock()
@@ -122,8 +133,8 @@ def _respond(lab, ctx: Ctx, fn, player: str = "", message: str = "", action: str
 
 def _flag_events(ctx: Ctx, captured: list[dict]) -> None:
     for solve in captured:
-        what = "🛡 Defense flag" if solve["kind"] == "defense" else "🚩 Flag"
-        ctx.trace.add("flag", f"{what} captured: {solve['flag']}",
+        what = "🛡 Defender badge" if solve["kind"] == "defense" else "🏅 Badge"
+        ctx.trace.add("flag", f"{what} earned: {ctf.badge_name(solve['lab'], solve['ex'])}",
                       {"points": solve["points"], "of": solve["base"],
                        "steps_revealed": solve["hints_used"]})
 
@@ -232,7 +243,7 @@ def ctf_check(body: CtfIn, request: Request):
     _lab_ex(body)
     player, lab, ctx, lock = _ex_ctx(body, request)
     with lock:
-        return {"ctf": ctf.browser_check(lab, ctx, player, body.evidence)}
+        return ctf.browser_check(lab, ctx, player, body.evidence)
 
 
 @app.post("/api/ctf/defend")
@@ -258,7 +269,14 @@ def ctf_answer(body: CtfIn):
 
 @app.post("/api/ctf/reset")
 def ctf_reset(body: CtfIn):
-    ctf.reset_player(ctf.player_of(body.session_id))
+    """Restart: forget this browser's flags, hints and score, and every lab session it opened
+    (chat history, app state, CTF scratch), so each challenge can be solved again from scratch."""
+    player = ctf.player_of(body.session_id)
+    ctf.reset_player(player)
+    with _registry_lock:
+        # Session keys are "<browser id>-e<n>:<lab>:<mode>".
+        for key in [k for k in SESSIONS if ctf.player_of(k.split(":", 1)[0]) == player]:
+            del SESSIONS[key]
     return {"ok": True}
 
 

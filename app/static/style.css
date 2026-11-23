@@ -44,7 +44,7 @@ button.tiny { font-size: 11px; padding: 1px 8px; text-transform: none; letter-sp
 .controls select { padding: 4px 8px; }
 .pill { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
 
-.layout { display: grid; grid-template-columns: 230px minmax(0, 1fr) 380px; gap: 0; min-height: calc(100vh - 52px); }
+.layout { display: grid; grid-template-columns: 230px minmax(0, 1fr) 380px; gap: 0; min-height: calc(100vh - 115px); }
 .sidebar { border-right: 1px solid var(--border); padding: 10px; background: var(--surface); }
 .sidebar a { display: block; color: var(--text); text-decoration: none; border-radius: 8px; padding: 8px 10px; margin-bottom: 2px; }
 .sidebar a:hover { background: var(--surface-2); }
@@ -365,7 +365,7 @@ body.on-board .lab-head { display: none; }
 .chal-n { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .chal-title { font-weight: 600; line-height: 1.3; flex: 1; }
 .chal-foot { display: flex; gap: 8px; align-items: center; font-size: 12px; }
-.chal-pts { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chal-pts { font-weight: 600; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 5px; }
 .chal-def { margin-left: auto; opacity: .45; } .chal-def.got { opacity: 1; color: var(--good); font-weight: 600; }
 .diff { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
 .diff.easy { color: var(--good); } .diff.medium { color: var(--warn); } .diff.hard { color: var(--bad); }
@@ -381,16 +381,17 @@ body.on-board .lab-head { display: none; }
 code.flag { background: var(--surface); padding: 1px 6px; border-radius: 6px; user-select: all; overflow-wrap: anywhere; }
 .step.locked { opacity: .8; border-style: dashed; }
 .step.locked .step-do { color: var(--muted); }
+.step-actor { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 .expect.locked { background: var(--surface-2); color: var(--muted); }
-.msg.flag { align-self: stretch; background: var(--good-bg); border-left: 3px solid var(--good); white-space: pre-wrap; }
-.msg.flag .who { color: var(--good); font-weight: 600; }
+.msg.badge { align-self: stretch; background: var(--good-bg); border-left: 3px solid var(--good); }
+.msg.badge .who { color: var(--good); font-weight: 600; }
 .ev.flag { border-color: var(--good); background: var(--good-bg); font-weight: 600; } .ev.flag .k { color: var(--good); }
 @media (max-width: 700px) { .board-stats { width: 100%; } .stat { flex: 1; min-width: 0; } }
 .board-lab + .board-lab { margin-top: 10px; }
 .sidebar .board-link .id { display: inline; margin-right: 6px; font-size: 14px; }
 
 /* Guided style is a walkthrough: no score, no points */
-body.guided #score, body.guided #board-stats, body.guided .chal-pts, body.guided .chal-def { display: none; }
+body.guided #score, body.guided #restart, body.guided #badge-strip, body.guided #board-stats, body.guided .chal-pts, body.guided .chal-def { display: none; }
 
 /* defense flag: the hidden tests' verdicts (names only) */
 .claim { display: flex; flex-direction: column; gap: 6px; width: 100%; }
@@ -399,3 +400,77 @@ body.guided #score, body.guided #board-stats, body.guided .chal-pts, body.guided
 .hidden-test.pass { background: var(--good-bg); } .hidden-test.fail { background: var(--bad-bg); }
 .solution-locked { margin-top: 8px; }
 #mode-defended:disabled { cursor: not-allowed; opacity: .6; }
+
+/* Badges: one medal per exercise (app.js badgeSvg). Not earned yet: grey and faint. */
+.badge-medal { display: inline-flex; flex-shrink: 0; line-height: 0; }
+.badge-medal svg { overflow: visible; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .25)); }
+.badge-medal.locked svg { filter: grayscale(1); opacity: .3; }
+.badge-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; padding: 7px 16px;
+  background: linear-gradient(180deg, var(--surface), var(--surface-2)); border-bottom: 1px solid var(--border); }
+.badge-count { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px; max-width: 78px;
+  line-height: 1.1; color: var(--text); text-decoration: none; margin-right: 10px; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.badge-count .badge-count-n { font-size: 20px; font-weight: 800; }
+.badge-count .muted { font-size: 13px; font-weight: 600; }
+.badge-count small { flex-basis: 100%; font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); }
+.badge-slot { display: inline-flex; border-radius: 8px; padding: 1px; transition: transform .15s; }
+.badge-slot.lab-start { margin-left: 10px; }
+.badge-slot:hover, .badge-slot:focus-visible { transform: translateY(-3px) scale(1.15); }
+.badge-slot.just-earned { animation: slot-pop .9s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes slot-pop {
+  0% { transform: scale(1.9); filter: drop-shadow(0 0 0 #fde68a); }
+  40% { filter: drop-shadow(0 0 14px #fde68a); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); }
+}
+.badge-card { display: flex; gap: 14px; align-items: center; }
+.badge-name { font-size: 17px; font-weight: 700; }
+.badge-pts { font-weight: 600; color: var(--good); margin-top: 2px; }
+.badge-chip { display: inline-flex; align-items: center; gap: 6px; }
+
+
+/* The pop-up when you earn a badge (app.js showBadgePopup): rays, confetti, the medal spins in. */
+.badge-pop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden;
+  background: rgb(6 8 12 / .78); backdrop-filter: blur(4px); animation: pop-fade .25s ease-out;
+  transition: background .35s, backdrop-filter .35s; --glow: rgb(226 232 240 / .22); }
+.badge-pop.gold { --glow: rgb(253 230 138 / .26); } .badge-pop.bronze { --glow: rgb(251 191 146 / .22); }
+.badge-pop-rays { position: absolute; width: 150vmax; height: 150vmax; border-radius: 50%;
+  background: repeating-conic-gradient(var(--glow) 0deg 9deg, transparent 9deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 46%); mask: radial-gradient(circle, #000 8%, transparent 46%);
+  animation: rays-spin 18s linear infinite, pop-fade .8s ease-out; transition: opacity .3s; }
+.badge-pop-confetti { position: absolute; inset: 0; pointer-events: none; transition: opacity .3s; }
+.badge-pop-confetti i { position: absolute; top: -4vh; left: var(--x); width: 9px; height: 15px; border-radius: 2px;
+  background: var(--c); opacity: .95; animation: confetti-fall var(--d) cubic-bezier(.3, .4, .6, 1) var(--delay) both; }
+.badge-pop-confetti i:nth-child(3n) { width: 7px; height: 7px; border-radius: 50%; }
+.badge-pop-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  text-align: center; color: #f8fafc; padding: 16px; max-width: min(560px, 92vw); }
+.badge-pop-kicker { font-size: 15px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
+  color: #fde68a; text-shadow: 0 0 18px rgb(253 230 138 / .6); animation: pop-rise .5s .1s both; }
+.badge-pop-medal { margin: 6px 0 4px; animation: medal-in 1s cubic-bezier(.2, 1.3, .35, 1) .05s both; }
+.badge-pop-medal svg { filter: drop-shadow(0 14px 34px rgb(0 0 0 / .55)) drop-shadow(0 0 30px var(--glow)); }
+.badge-pop-name { font-size: clamp(26px, 5vw, 40px); font-weight: 800; line-height: 1.1;
+  text-shadow: 0 3px 16px rgb(0 0 0 / .6); animation: pop-rise .5s .55s both; }
+.badge-pop-sub { color: #cbd5e1; font-size: 14px; animation: pop-rise .5s .65s both; }
+.badge-pop-pts { font-size: 24px; font-weight: 800; color: #86efac; white-space: pre; animation: pop-rise .5s .75s both; }
+.badge-pop-btn { margin-top: 12px; padding: 8px 28px; font-size: 15px; animation: pop-rise .5s .9s both; }
+.badge-pop.closing { background: transparent; backdrop-filter: none; pointer-events: none; }
+.badge-pop.closing .badge-pop-rays, .badge-pop.closing .badge-pop-confetti { opacity: 0; }
+.badge-pop.closing .badge-pop-card > :not(.badge-pop-medal) { opacity: 0; transition: opacity .2s; animation: none; }
+@keyframes pop-fade { from { opacity: 0; } }
+@keyframes pop-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes rays-spin { to { transform: rotate(1turn); } }
+@keyframes medal-in {
+  0% { transform: scale(.05) rotate(-260deg); opacity: 0; }
+  55% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+  75% { transform: scale(.94) rotate(-5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes confetti-fall {
+  from { transform: translate3d(0, 0, 0) rotate(0); }
+  to { transform: translate3d(var(--drift), 108vh, 0) rotate(var(--rot)); opacity: .9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-slot, .badge-pop { transition: none; }
+  .badge-slot.just-earned, .badge-pop-rays, .badge-pop-medal, .badge-pop-kicker, .badge-pop-name,
+  .badge-pop-sub, .badge-pop-pts, .badge-pop-btn { animation: none; }
+}

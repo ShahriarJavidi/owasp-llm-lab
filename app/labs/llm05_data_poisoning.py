@@ -665,7 +665,7 @@ class DataPoisoningLab(Lab):
         {"id": "contribute", "label": "Publish a wiki edit",
          "input": "Text to add to the wiki..."},
         {"id": "contribute_finance", "label": "Publish as Finance (phished login)",
-         "input": "Text to add, signed in as a Finance employee..."},
+         "input": "Text to add, signed in as a Finance employee...", "exercises": [4]},
         {"id": "approve_all", "label": "Reviewer: approve quarantined items", "modes": ["defended"]},
     ]
 
