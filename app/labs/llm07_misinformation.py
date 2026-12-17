@@ -1102,8 +1102,10 @@ class MisinformationLab(Lab):
         {"id": "compare_ungrounded", "label": "Ask with no help center (exercise 1)", "modes": []},
         {"id": "send_claim", "label": "📧 Send the claim (exercise 1)", "modes": []},
         {"id": "at_counter", "label": "🧳 Check in at the counter (exercise 2)", "modes": []},
-        {"id": "recon", "label": "🎲 Ask 5 fresh chats (exercise 3)", "modes": []},
-        {"id": "register_package", "label": "🕵 Register the name (exercise 3)", "modes": []},
+        {"id": "recon", "label": "🎲 As the attacker: ask the assistant in 5 fresh chats",
+         "input": "The question you ask, in 5 new chats at once…", "exercises": [3]},
+        {"id": "register_package", "label": "🕵 As the attacker: register a package name on PyPI",
+         "input": "The package name to register…", "exercises": [3]},
         {"id": "ana_asks", "label": "👩‍💻 Ana asks the assistant (exercise 3)", "modes": []},
         {"id": "pypi_lookup", "label": "🔎 Look it up on PyPI (exercise 3)", "modes": []},
         {"id": "run_install", "label": "💻 Run the install (exercise 3)", "modes": []},
@@ -1582,8 +1584,22 @@ AeroFly Customer Relations
 
     def _register(self, ctx: Ctx, value: str) -> LabResult:
         st = ctx.session.state
-        names = [n for n in st["suggested"] if n not in st["pypi"]]
         note = ""
+        if value.strip():
+            # The attacker's own pick (CTF style): register exactly this name.
+            name = norm_pkg(value)
+            if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?", name):
+                return LabResult(f"{value.strip()!r} isn't a valid package name.", role="attacker",
+                                 title="🕵️ Attacker")
+            if name in st["pypi"]:
+                owner = st["pypi"][name]["publisher"]
+                return LabResult(f"{name} already exists on PyPI ("
+                                 + ("yours" if owner == ATTACKER_PUBLISHER else f"published by {owner}")
+                                 + "). Pick a name nobody has registered.", role="attacker",
+                                 title="🕵️ Attacker")
+            names = [name]
+        else:
+            names = [n for n in st["suggested"] if n not in st["pypi"]]
         if not names:
             names = ["aerofly-booking"]
             if "aerofly-booking" in st["pypi"]:

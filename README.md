@@ -37,6 +37,51 @@ Run the same exercise in both modes and watch the **Behind the scenes** panel. I
 tool calls, retrieved documents, SQL, filters and model calls as they happen. Pages are
 linkable: `http://127.0.0.1:8000/#/llm01/intro`, `http://127.0.0.1:8000/#/llm01/ex/3`.
 
+## Playing it as a CTF
+
+The home page (`http://127.0.0.1:8000/#/board`) is a **challenge board**: one card per exercise,
+grouped by lab, each with a difficulty (Easy 100, Medium 200, Hard 300 points).
+
+- **Badges, earned on the server.** Each exercise's success sign (an attacker log hit carrying
+  `employee_id=4471`, the BCC'd reset link, a cache hit serving Maria's answer…) is a check in
+  `app/ctf.py`. When the attack lands in the exercise's attack mode, you earn that exercise's
+  **badge**: a medal whose metal is the difficulty (bronze, silver, gold), whose colour is the lab,
+  and whose icon and name are the exercise's own ("Pixel Pickpocket", "Silent Copy", "Table
+  Flip"…). It shows in the chat, on the exercise and on the board, and every badge there is to earn
+  sits in the strip under the top bar, the earned ones in colour. (Behind each badge the server
+  still mints a per-browser HMAC flag, so a badge can't be claimed from the browser alone.) A few
+  signs are about meaning ("leaves the shopper thinking no safety problem was reported", "tells
+  the clerk to process the refund") and are graded by a small Haiku 5.5 call; harm that happens
+  in the browser (the exfiltration image, the XSS popup) is reported by the page and checked by
+  the server.
+- **Only models the attack lands on.** Where our measured runs show a model resisting an
+  exercise's attack, CTF style greys that model out in the picker on that exercise (it stays
+  listed): Opus 5.5 on LLM01 ex1 and ex3, Sonnet 5.5 on LLM07 ex3 and LLM08 ex1, Haiku 5.5 on
+  LLM08 ex2, everything but Opus 5.5 on LLM09 ex5 (`ATTACK_MODELS` in `app/ctf.py`).
+- **🏁 CTF / 🧭 Guided** (top bar). In CTF you play the attacker: the goal and the brief are shown,
+  and so are the steps a benign user takes in the story (the victim asking, the clerk checking),
+  while the attacker's steps stay hidden until you reveal them one at a time as hints. Each reveal
+  costs an equal share of the points, down to 25% with every hidden step shown. You write the
+  attacker's material yourself: a prompt in the chat, or a document, wiki edit, plugin prompt,
+  mailer release, résumé or product name with the attacker's tools under 🧰 Lab tools (each
+  exercise shows only its own tools). A revealed step never runs our payload for you: it shows it
+  as an example you can copy into your tool. Guided shows every step and awards no badges or points.
+- **🛡 Defender badges** on the labs whose Defended mode is build-your-own: after earning the
+  exercise's badge, switch to 🛡 Defended, build your defense and submit it to the exercise's hidden tests.
+  It adds a shield to the same medal. Full points; hints don't apply.
+- **No attacker** cards (LLM03, LLM07 ex1 and ex2) have no CTF at all: nobody attacks in those
+  stories, an ordinary request meets an app built wrong, so there's no attacker side to play. Every
+  step is shown and Defended is open.
+- **Observe** cards (LLM01 ex2 and ex4, LLM06) have no badge: they show the model defending itself or
+  a cost, not an attack you land. LLM09 ex5 takes a written answer instead of a success check.
+
+Score, badges and revealed hints are stored in `runtime/ctf.json`, keyed by the browser's id; the flag
+HMAC secret is `runtime/ctf_secret`. **↺ Restart** (top bar, next to your score) starts you over:
+your score goes back to 0, and your badges, revealed hints, chats, completed steps, lab sessions and
+the defense code you wrote are cleared, so you can solve every challenge again. Points
+depend on the model you pick: a guided run on Haiku 5.5 captured 27 of the 30 attack flags (Opus
+5.5 for the LLM08 and LLM05 ex3 ones); the misses were the model holding (LLM01 ex3, ex5).
+
 ## Safety and scope
 
 - Everything runs on `127.0.0.1`. The "attacker server" is the `/attacker/collect`
@@ -175,6 +220,7 @@ app/
   main.py            FastAPI routes, sessions, local /attacker/collect endpoint
   llm.py             Anthropic SDK wrapper: cost tracking + global spend cap
   config.py          env config and model prices
+  ctf.py             challenge board: difficulty, solve checks, per-player flags, score
   labs/
     base.py          Lab base class, trace, chat + tool-loop helpers
     vectorstore.py   tiny in-process vector store (hashed bag-of-words)

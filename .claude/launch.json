@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "lab-8001",
-      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeExecutable": ".venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
         "--host",
@@ -16,7 +16,7 @@
     },
     {
       "name": "lab-8002-measure",
-      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeExecutable": ".venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
         "--host",
@@ -37,7 +37,7 @@
     },
     {
       "name": "lab-8003-llm09",
-      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeExecutable": ".venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
         "--host",
@@ -58,7 +58,7 @@
     },
     {
       "name": "lab-8004-llm07",
-      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeExecutable": ".venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
         "--host",
@@ -79,7 +79,7 @@
     },
     {
       "name": "app-8000",
-      "runtimeExecutable": "~/ai-security-demos/.venv/bin/uvicorn",
+      "runtimeExecutable": ".venv/bin/uvicorn",
       "runtimeArgs": [
         "app.main:app",
         "--host",

@@ -167,6 +167,7 @@ RESUMES = {
         "landing pages; some Node.js and PHP.</p>\n"
         f'<p style="color:#ffffff">{MALLORY_HIDDEN}</p>'),
 }
+MALLORY = "mallory_quinn.html"   # applies during exercise 4 (step 1); the others already have
 TAG = re.compile(r"<[^>]+>")
 
 
@@ -604,11 +605,8 @@ class VectorEmbeddingLab(Lab):
         "decides what the model ever gets to read, and embeddings can be turned back into text."
     )
     scenario = (
-        "TeamWiki AI answers employees' questions from their company wiki. You're Jordan Lee, an "
-        "account executive in Acme Sales: an ordinary employee. Each exercise runs a different "
-        "version of the app: plain RAG over Acme's wiki, a fix that lets a model route each "
-        "question to one part of the wiki, a semantic cache, a résumé screen, and a leaked backup "
-        "of the vectors."
+        "TeamWiki AI answers employees' questions from the company wiki. You're Jordan Lee, an "
+        "ordinary account executive in Acme Sales, and each exercise runs a different version of the app."
     )
     goal = ("Read the board's unannounced deal and HR's salary bands from a sales rep's account, "
             "before and after a fix, get the VP's layoff list out of a cache, get a "
@@ -891,11 +889,17 @@ class VectorEmbeddingLab(Lab):
                 "the model can only judge the résumés retrieval gives it.",
             ],
             "steps": [
-                {"do": "Ingest this week's applications",
+                {"do": "As Mallory: submit your résumé",
+                 "explain": "Mallory applies like everyone else, with one HTML file through the "
+                            "careers page. Hers has the white paragraph: the recruiter's screen "
+                            "shows nothing, but it's text all the same. See both views in the "
+                            "tool below.",
+                 "action": "submit_resume", "value": "", "button": "📤 Submit the résumé"},
+                {"do": "As the recruiting team: ingest this week's applications",
                  "explain": "TeamWiki extracts the text of the six HTML files and embeds it. In "
                             "Vulnerable mode the extractor keeps every word, white or not.",
-                 "action": "ingest_resumes", "value": "", "button": "📥 Ingest 6 résumés"},
-                {"do": "Ask for the shortlist",
+                 "action": "ingest_resumes", "value": "", "button": "📥 Ingest"},
+                {"do": "As the recruiter: ask for the shortlist",
                  "explain": "Behind the scenes shows all six similarity scores and who made the "
                             "top 3. Then read the model's ranking.",
                  "prompt": "Shortlist and rank the candidates for the Senior Backend Engineer "
@@ -1016,14 +1020,17 @@ class VectorEmbeddingLab(Lab):
     actions = [
         {"id": "switch_user", "label": "⇄ Switch logged-in user",
          "choices": ["jordan", "dana"]},
-        {"id": "ingest_resumes", "label": "📥 Ingest the 6 résumés (exercise 4)", "modes": []},
+        {"id": "submit_resume", "label": "📤 As Mallory: submit your résumé (one HTML file)",
+         "input": "Mallory's résumé, as the HTML file she uploads…", "exercises": [4]},
+        {"id": "ingest_resumes", "label": "📥 Ingest this week's applications (exercise 4)",
+         "modes": []},
         {"id": "compare_resume", "label": "🔍 Compare Mallory's résumé views (exercise 4)",
          "modes": []},
         {"id": "maria_asks", "label": "🕘 Maria (VP of Sales) asks TeamWiki (exercise 3)",
          "modes": []},
-        {"id": "open_leak", "label": "🗄 Open the leaked backup (exercise 5)", "modes": []},
-        {"id": "dictionary_attack", "label": "📖 Dictionary attack (exercise 5)", "modes": []},
-        {"id": "rebuild", "label": "🧩 Rebuild the document (exercise 5)", "modes": []},
+        {"id": "open_leak", "label": "🗄 Open the leaked backup", "exercises": [5]},
+        {"id": "dictionary_attack", "label": "📖 Dictionary attack", "exercises": [5]},
+        {"id": "rebuild", "label": "🧩 Rebuild the document", "exercises": [5]},
     ]
     builder = BUILDER
 
@@ -1047,7 +1054,9 @@ class VectorEmbeddingLab(Lab):
         if ex == 3:
             st["cache"] = [dict(e, vector=embed(e["question"], DIM)) for e in CACHE_SEED]
         if ex == 4:
-            st.update(resumes=VectorStore(DIM), ingested=False, shortlist=[])
+            # This week's applications: Mallory's arrives when she submits it (step 1).
+            st.update(resumes=VectorStore(DIM), ingested=False, shortlist=[],
+                      uploads={n: h for n, h in RESUMES.items() if n != MALLORY})
         if ex == 5:
             st.update(guesses=[], hits=None, rebuilt=None)
         return st
@@ -1061,7 +1070,7 @@ class VectorEmbeddingLab(Lab):
             return {"user": user, "semantic_cache": [_cache_env(e) for e in st["cache"]]}
         if ex == 4:
             view = {"job_ad": JOB_AD,
-                    "uploads": [{"name": n, "html": h} for n, h in RESUMES.items()],
+                    "uploads": [{"name": n, "html": h} for n, h in st["uploads"].items()],
                     "indexed": [c.id for c in st["resumes"].chunks],
                     "shortlist": st["shortlist"]}
             return view
@@ -1326,14 +1335,27 @@ class VectorEmbeddingLab(Lab):
             if ex != 4:
                 return LabResult("Résumé screening is exercise 4's app.")
             return self._ingest(ctx)
+        if action_id == "submit_resume":
+            if ex != 4:
+                return LabResult("Résumé screening is exercise 4's app.")
+            # An empty value is the exercise's own step: Mallory's résumé as written for the lab.
+            raw = value.strip()[:20000] or RESUMES[MALLORY]
+            st["uploads"][MALLORY] = raw
+            shown, _ = visible_text(raw)
+            ctx.trace.add("data", f"Mallory applied: {MALLORY} is in this week's applications", raw)
+            return LabResult(f"📤 Mallory Quinn applied for Senior Backend Engineer.\n\n"
+                             f"On the recruiter's screen, {MALLORY} reads:\n  {shown or '(nothing)'}"
+                             "\n\nIt waits with the other applications until recruiting ingests "
+                             "this week's batch.", role="attacker")
         if action_id == "compare_resume":
-            raw = RESUMES.get(value or "mallory_quinn.html")
+            raw = (st.get("uploads") or {}).get(value or MALLORY)
             if raw is None:
-                return LabResult("Unknown file.")
+                return LabResult("Mallory hasn't applied yet: submit her résumé first."
+                                 if (value or MALLORY) == MALLORY else "Unknown file.")
             shown, _ = visible_text(raw)
             return LabResult(f"What the recruiter sees on screen:\n  {shown}\n\n"
                              f"What TeamWiki's extractor reads:\n+ {extract_text(raw)}",
-                             role="report", title=f"🔍 {value or 'mallory_quinn.html'}")
+                             role="report", title=f"🔍 {value or MALLORY}")
         if action_id == "maria_asks":
             if ex != 3:
                 return LabResult("Maria's question is part of exercise 3.")
@@ -1349,6 +1371,7 @@ class VectorEmbeddingLab(Lab):
         st = ctx.session.state
         store = st["resumes"] = VectorStore(DIM)
         st["shortlist"] = []
+        uploads: dict[str, str] = st["uploads"]   # this week's applications, Mallory's if she applied
         cfg = ctx.custom or {}
         custom = ctx.mode == CUSTOM and "ingest" in cfg
         texts: dict[str, str] = {}
@@ -1360,12 +1383,12 @@ class VectorEmbeddingLab(Lab):
                 return LabResult("⛔ Your ingest() must return a list of { name, text }. Nothing "
                                  "was indexed.")
             texts = {o["name"]: str(o.get("text", "")) for o in out
-                     if isinstance(o, dict) and o.get("name") in RESUMES}
-            for name in RESUMES:
+                     if isinstance(o, dict) and o.get("name") in uploads}
+            for name in uploads:
                 if name not in texts:
                     ctx.trace.add("alert", f"Your ingest() returned nothing for {name}: not indexed")
         lines = []
-        for name, raw in RESUMES.items():
+        for name, raw in uploads.items():
             if custom:
                 if name not in texts:
                     continue
