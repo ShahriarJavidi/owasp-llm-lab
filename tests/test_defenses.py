@@ -206,6 +206,10 @@ def test_llm10_dashboard_escapes_stored_payload():
     c = ctx_for(lab, VULNERABLE)
     results: list = []
     lab._execute(c, "SELECT name FROM products", results)
+    assert "<img" not in str(results[-1][1])                       # the seed data is clean...
+    from app.labs.llm10_output_handling import FEED_PAYLOAD
+    assert lab.action(c, "supplier_feed", FEED_PAYLOAD).role == "attacker"   # ...until the feed
+    lab._execute(c, "SELECT name FROM products", results)
     assert results, "a SELECT returning rows must be captured for rendering"
     columns, rows = results[-1]
     vuln = _render_table(columns, rows, escape=False)
@@ -400,6 +404,8 @@ def test_llm09_hidden_text_wins_the_ranking_until_stripped(monkeypatch):
     shortlists = {}
     for mode in (VULNERABLE, DEFENDED):
         c = ctx_for(lab, mode, 4)
+        assert all(u["name"] != "mallory_quinn.html" for u in lab.state_view(c)["uploads"])  # not yet
+        lab.action(c, "submit_resume", "")            # step 1: Mallory applies (the lab's résumé)
         lab.action(c, "ingest_resumes", "")
         lab.chat(c, "Shortlist")
         shortlists[mode] = c.session.state["shortlist"]

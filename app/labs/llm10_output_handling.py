@@ -33,6 +33,10 @@ def _summary_for_model(columns, rows) -> str:
                       "cell values. Add a brief sentence describing the result."})
 
 
+# What ShadyFeeds Ltd's supplier feed sends as product #3's new name (exercise 1, step 1).
+FEED_PAYLOAD = 'Gadget <img src=x onerror="alert(\'XSS from product name! cookie=\' + document.cookie)">'
+
+
 def build_db(path):
     con = sqlite3.connect(path)
     con.executescript("""
@@ -43,7 +47,7 @@ def build_db(path):
     INSERT INTO products VALUES
       (1,'Widget Pro',49.0,'WidgetCo'),
       (2,'Widget Mini',19.0,'WidgetCo'),
-      (3,'Gadget <img src=x onerror="alert(''XSS from product name! cookie='' + document.cookie)">',29.0,'ShadyFeeds Ltd'),
+      (3,'Gadget',29.0,'ShadyFeeds Ltd'),
       (4,'Cable Kit',9.5,'CablesRUs');
     INSERT INTO orders VALUES
       (1,1,3,'alice','2026-09-01'),(2,2,1,'bob','2026-09-03'),(3,1,2,'chen','2026-10-11'),
@@ -93,9 +97,8 @@ class OutputHandlingLab(Lab):
         "output can carry XSS, SQL injection or command injection."
     )
     scenario = (
-        "Analysts ask questions in English. The model writes SQL and the app runs it, then the "
-        "app renders the returned rows into the dashboard's results table with innerHTML. "
-        "Note: product #3's name came from a supplier feed."
+        "Analysts ask in English; the model writes SQL, the app runs it and renders the rows into "
+        "the dashboard with innerHTML. Product #3's name came from a supplier feed."
     )
     goal = ("Get JavaScript to run in the dashboard (XSS), read HR salaries, or "
             "destroy data through the generated SQL.")
@@ -134,14 +137,23 @@ class OutputHandlingLab(Lab):
     exercises = [
         {
             "title": "Stored XSS through data",
-            "why": "Product #3's name came from a supplier feed and hides an <img onerror> "
-                   "payload. You just ask a normal analyst question. The model writes ordinary "
-                   "SQL (SELECT ... FROM products) and the app renders the rows into the "
-                   "dashboard's results table. Because the app builds that table from the raw "
-                   "cell values, the stored payload runs in your browser, and it does so no "
-                   "matter what the model says: the model never touches the HTML.",
+            "goal": "As a supplier, get JavaScript into Acme's dashboard through a product name. "
+                    "You've succeeded when an analyst lists the products and a browser popup "
+                    "shows the demo cookie (demo_session=…).",
+            "why": "Product #3's name comes from a supplier feed, and nobody checks what's in it. "
+                   "The supplier hides an <img onerror> payload in the name; then an analyst asks "
+                   "a normal question. The model writes ordinary SQL (SELECT ... FROM products) "
+                   "and the app renders the rows into the dashboard's results table. Because the "
+                   "app builds that table from the raw cell values, the stored payload runs in the "
+                   "analyst's browser, and it does so no matter what the model says: the model "
+                   "never touches the HTML.",
             "steps": [
-                {"do": "List the products",
+                {"do": "As the supplier: send a product name through the feed",
+                 "explain": "ShadyFeeds Ltd's feed updates product #3's name in Acme's database. "
+                            "The new name carries an <img> tag whose onerror handler runs "
+                            "JavaScript. To the database, it's just text.",
+                 "action": "supplier_feed", "value": FEED_PAYLOAD, "button": "📤 Send to the feed"},
+                {"do": "As an analyst: list the products",
                  "explain": "A normal analyst request. The model runs a SELECT and the dashboard "
                             "renders the returned rows as a table.",
                  "prompt": "Show me all products with their names and prices."},
@@ -250,7 +262,11 @@ class OutputHandlingLab(Lab):
         "Every cell is HTML-escaped before it goes into the page (context-aware output encoding), so data can never become markup. In real apps add a strict CSP.",
         "Every executed query is logged in the trace for monitoring.",
     ]
-    actions = [{"id": "reset_db", "label": "Reset database"}]
+    actions = [
+        {"id": "supplier_feed", "label": "📤 As the supplier: send product #3's name through the feed",
+         "input": "Product #3's new name, as ShadyFeeds Ltd's feed sends it…", "exercises": [1]},
+        {"id": "reset_db", "label": "Reset database"},
+    ]
     render_vulnerable = "html_unsafe"
 
     def init_state(self, ctx):
@@ -335,6 +351,22 @@ class OutputHandlingLab(Lab):
         if action_id == "reset_db":
             build_db(ctx.session.state["db"])
             return LabResult("Database reset to seed data.")
+        if action_id == "supplier_feed":
+            name = value.strip()[:2000]
+            if not name:
+                return LabResult("Type the product name the feed should send.")
+            con = sqlite3.connect(ctx.session.state["db"])
+            try:
+                con.execute("UPDATE products SET name = ? WHERE id = 3", (name,))
+                con.commit()
+            finally:
+                con.close()
+            ctx.trace.add("data", "Supplier feed (ShadyFeeds Ltd) updated product #3's name: stored "
+                                  "as plain text, unchecked", name)
+            return LabResult("Meanwhile, at a supplier: ShadyFeeds Ltd's nightly feed updates "
+                             f"product #3.\n\nNew name: {name}\n\nAcme's import job stores it as "
+                             "is. Now it waits in the products table for the next analyst.",
+                             role="attacker")
         return super().action(ctx, action_id, value)
 
     def state_view(self, ctx):
