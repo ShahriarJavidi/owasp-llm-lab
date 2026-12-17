@@ -1,0 +1,8 @@
+# Allowlist: only what the image needs goes into the build context.
+# Keeps .env (API keys), .venv, runtime/ data and dev tooling out of the image.
+*
+!app/
+!tests/
+!requirements.txt
+**/__pycache__
+**/*.pyc

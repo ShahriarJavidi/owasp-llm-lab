@@ -94,7 +94,41 @@ depend on the model you pick: a guided run on Haiku 5.5 captured 27 of the 30 at
 - A **process-wide spend cap** (`DEMO_MAX_SPEND_USD`, default $5) refuses further
   API calls once it's reached, even in "vulnerable" labs.
 
-## Quick start
+## Quick start with Docker (recommended)
+
+The image has everything installed (Python 3.14, the app's packages, Node.js for the
+JavaScript defense tests), so all you need is Docker and an Anthropic API key.
+
+```bash
+cp .env.example .env            # then set ANTHROPIC_API_KEY in .env (or export it in your shell)
+docker compose up --build -d
+# open http://127.0.0.1:8000
+```
+
+- **Ports:** the container's port 8000 is published on your machine's `127.0.0.1:8000`.
+  If 8000 is taken, pick another host port: `LAB_PORT=9000 docker compose up -d`, then open
+  `http://127.0.0.1:9000`. Everything in the lab, the local "attacker server" included,
+  follows the port you open it on.
+- **Isolation:** the lab runs as an unprivileged user with no Linux capabilities and a
+  read-only filesystem. It can reach the internet (for the Anthropic API), but only your
+  own machine can open it; it isn't published on your network.
+- **Settings:** the `DEMO_*` variables below work the same way, from `.env` or your shell
+  (the shell wins).
+- **Your data:** scratch databases live in the `lab-runtime` volume, so a restart keeps them.
+  `docker compose down` stops the lab; `docker compose down -v` also wipes that data.
+- **Logs and tests:** `docker compose logs -f`, and
+  `docker compose run --rm lab python -m pytest -q -p no:cacheprovider`.
+
+Without Compose (same isolation settings, no saved data):
+
+```bash
+docker build -t owasp-llm-lab .
+docker run --rm -p 127.0.0.1:8000:8000 -e ANTHROPIC_API_KEY \
+  --read-only --tmpfs /tmp --tmpfs /lab/runtime:uid=1000,gid=1000 \
+  --cap-drop ALL --security-opt no-new-privileges --init owasp-llm-lab
+```
+
+## Quick start without Docker
 
 ```bash
 python3 -m venv .venv
@@ -193,6 +227,8 @@ app/
     llm01_…py … llm10_…py   one file per OWASP risk
   static/            index.html, app.js (vanilla JS), style.css
 tests/test_defenses.py   offline tests of every deterministic defense
+Dockerfile           image: app + Python packages + Node.js, runs as an unprivileged user
+compose.yaml         ports (127.0.0.1 only), API key from .env/shell, isolation, data volume
 ```
 
 ### Adding or changing a lab
