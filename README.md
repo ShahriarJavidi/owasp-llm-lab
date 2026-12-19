@@ -97,7 +97,9 @@ depend on the model you pick: a guided run on Haiku 5.5 captured 27 of the 30 at
 ## Quick start with Docker (recommended)
 
 The image has everything installed (Python 3.14, the app's packages, Node.js for the
-JavaScript defense tests), so all you need is Docker and an Anthropic API key.
+JavaScript defense tests), so all you need is Docker and an Anthropic API key. It runs on Linux,
+macOS and Windows (Docker Desktop), on x86 and ARM machines alike (Apple silicon included).
+`compose.yaml` needs Docker Compose 2.24 or newer (`docker compose version`).
 
 ```bash
 cp .env.example .env            # then set ANTHROPIC_API_KEY in .env (or export it in your shell)
@@ -126,6 +128,17 @@ docker build -t owasp-llm-lab .
 docker run --rm -p 127.0.0.1:8000:8000 -e ANTHROPIC_API_KEY \
   --read-only --tmpfs /tmp --tmpfs /lab/runtime:uid=1000,gid=1000 \
   --cap-drop ALL --security-opt no-new-privileges --init owasp-llm-lab
+```
+
+To skip the build, use the image CI publishes from `main`, for x86 (amd64) and ARM (arm64);
+`docker pull` picks the one for your machine. While the image is private, log in first with a
+GitHub token that has the `read:packages` scope:
+
+```bash
+docker login ghcr.io -u YOUR_GITHUB_USER
+docker pull ghcr.io/shapo-labs/llm-security-lab:latest
+docker tag ghcr.io/shapo-labs/llm-security-lab:latest owasp-llm-lab
+docker compose up -d     # no --build: compose uses the image you just tagged
 ```
 
 ## Quick start without Docker
@@ -229,6 +242,12 @@ app/
 tests/test_defenses.py   offline tests of every deterministic defense
 Dockerfile           image: app + Python packages + Node.js, runs as an unprivileged user
 compose.yaml         ports (127.0.0.1 only), API key from .env/shell, isolation, data volume
+.github/workflows/
+  ci.yml             every push and PR: offline tests, lint, secret scan, no Claude attribution
+  docker.yml         image changes: build it for amd64 and arm64, test both, start it with compose,
+                     scan it; on main, publish both to ghcr.io
+  mirror.yml         on main: copy main, and only main, to the public repo
+ruff.toml, .gitleaks.toml, .trivyignore.yaml   settings for the lint, secret and image scans
 ```
 
 ### Adding or changing a lab

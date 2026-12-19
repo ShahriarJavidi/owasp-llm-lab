@@ -1,0 +1,144 @@
+# The lab's Docker image, for x86 (amd64) and ARM (arm64: Apple silicon Macs, ARM servers): build
+# both, run the offline tests in both, start it with compose and wait until it is healthy, scan it
+# for known vulnerabilities. On a push to main, publish both to ghcr.io/shapo-labs/llm-security-lab
+# as :latest and :sha-<commit>; docker pull picks the one that matches the machine. The public
+# mirror runs the same checks but publishes nothing.
+name: Docker
+
+# Only when something that goes into the image changes: .dockerignore lets in just app/, tests/ and
+# requirements.txt.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "tests/**", "requirements.txt", "Dockerfile", ".dockerignore", "compose.yaml",
+            ".trivyignore.yaml", ".github/workflows/docker.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["app/**", "tests/**", "requirements.txt", "Dockerfile", ".dockerignore", "compose.yaml",
+            ".trivyignore.yaml", ".github/workflows/docker.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    name: Build, test, scan, publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # only used by the publish step, on a push to main in this repo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check compose.yaml
+        run: docker compose config --quiet
+
+      # QEMU lets this x86 runner build and run the arm64 image.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      - name: Build for amd64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: owasp-llm-lab:ci
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,mode=max,scope=amd64
+
+      - name: Offline tests in the amd64 image
+        run: docker run --rm owasp-llm-lab:ci python -m pytest -q -p no:warnings -p no:cacheprovider tests/
+
+      - name: Build for arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: owasp-llm-lab:ci-arm64
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,mode=max,scope=arm64
+
+      # Under emulation, so slower than the amd64 run.
+      - name: Offline tests in the arm64 image
+        run: docker run --rm --platform linux/arm64 owasp-llm-lab:ci-arm64 python -m pytest -q -p no:warnings -p no:cacheprovider tests/
+
+      # As the README runs it: docker compose, with its read-only filesystem, no capabilities and
+      # the data volume. No API key: the app starts without one, and the health check needs none.
+      - name: Start it with compose and wait until healthy
+        run: |
+          docker tag owasp-llm-lab:ci owasp-llm-lab:latest
+          docker compose up -d --no-build
+          lab=$(docker compose ps -q lab)
+          for _ in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$lab")
+            echo "health: $status"
+            [ "$status" = healthy ] && break
+            [ "$status" = unhealthy ] && break
+            sleep 5
+          done
+          curl -sSf -o /dev/null -w 'GET / -> HTTP %{http_code}\n' http://127.0.0.1:8000/
+          [ "$status" = healthy ]
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs 2>&1 | tail -50; docker compose down -v >/dev/null 2>&1 || true
+
+      # Fails on HIGH or CRITICAL vulnerabilities that have a fix. Known false positives are in
+      # .trivyignore.yaml, each with why.
+      - name: Vulnerability scan
+        run: >-
+          docker run --rm
+          -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro"
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+          --ignorefile /trivyignore.yaml --exit-code 1
+          owasp-llm-lab:ci
+
+      - name: Log in to ghcr.io
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'shapo-labs/llm-security-lab'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Both platforms under one tag. The layers come from the two builds above, via the cache.
+      - name: Publish for amd64 and arm64
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'shapo-labs/llm-security-lab'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: |
+            type=gha,scope=amd64
+            type=gha,scope=arm64

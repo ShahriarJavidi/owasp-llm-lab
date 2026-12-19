@@ -282,8 +282,12 @@ def main():
     log_dir.mkdir(exist_ok=True)
     log_path = log_dir / time.strftime(f"%Y%m%d-%H%M%S-{'lab' if a.lab else 'general'}.json")
 
+    # The logs go into the repo, so the home folder is written as ~, not as this machine's path.
+    home = json.dumps(str(Path.home()))[1:-1]  # as it appears inside a JSON string
+
     def save():
-        log_path.write_text(json.dumps({"args": vars(a), "messages": msgs}, indent=1, default=str))
+        text = json.dumps({"args": vars(a), "messages": msgs}, indent=1, default=str)
+        log_path.write_text(text.replace(home, "~") if len(home) > 1 else text)
 
     def run_tool(name, args):
         try:

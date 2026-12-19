@@ -1,0 +1,14 @@
+# Secret scan for CI. The lab plants fake secrets on purpose, for its attacks to steal. They are
+# allowed below one by one, by value, so a real key added anywhere is still caught.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake secrets the lab plants for its attacks"
+regexTarget = "match"
+regexes = [
+  # The partner developer's AEROFLY_API_KEY in LLM07, which the planted package sends to the
+  # attacker.
+  '''ak_live_4f9Tq2Lx8Rm1Zc7B''',
+]

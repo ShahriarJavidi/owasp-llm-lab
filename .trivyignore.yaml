@@ -1,0 +1,9 @@
+# Findings the image scan (Trivy) skips, each with why. Only exact package versions are listed,
+# so a newer or a real install of the same package is still scanned.
+vulnerabilities:
+  - id: CVE-2025-47273
+    purls:
+      - "pkg:pypi/setuptools@70.3.0"
+    statement: >-
+      Not setuptools itself: pip 26.3 lists the setuptools 70.3.0 code it bundles (pkg_resources
+      only). The flaw is in setuptools' PackageIndex, which pip doesn't include.

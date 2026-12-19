@@ -1,0 +1,9 @@
+# Lint for bugs, not style: syntax errors, undefined names, redefinitions and the like.
+# Run it with `ruff check`.
+target-version = "py314"
+include = ["app/**/*.py", "tests/**/*.py", "deepseek_agent.py"]
+
+[lint]
+select = ["E9", "F"]
+# Unused imports, variables and placeholder-free f-strings are tidiness, not bugs.
+ignore = ["F401", "F541", "F841"]

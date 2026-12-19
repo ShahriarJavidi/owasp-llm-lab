@@ -1,0 +1,76 @@
+# Copies main, and only main, to a public repo. Other branches, pull requests and tags stay private.
+# It is off until two settings exist in this (private) repo:
+#   - variable PUBLIC_MIRROR_REPO: the public repo, for example shapo-labs/owasp-llm-lab
+#   - secret PUBLIC_MIRROR_KEY: the private half of a deploy key with write access to that repo
+# Before each push it checks main's whole history for personal email addresses and home-folder
+# paths, since the mirror would make both public.
+name: Public mirror
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One push at a time, in order.
+concurrency:
+  group: public-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Push main to the public repo
+    # Never in the public repo itself (it gets this file too), and only once it is set up.
+    if: >-
+      github.repository == 'shapo-labs/llm-security-lab' && github.ref == 'refs/heads/main'
+      && vars.PUBLIC_MIRROR_REPO != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Commits made on GitHub use these addresses. Set yours for this repo with
+      # git config user.email <id>+<username>@users.noreply.github.com
+      - name: Only GitHub noreply addresses in commits
+        run: |
+          bad=$(git log --format='%h %ae %ce' HEAD | awk '{
+            for (i = 2; i <= 3; i++)
+              if ($i !~ /@users\.noreply\.github\.com$/ && $i != "noreply@github.com") { print $1; break }
+          }')
+          if [ -n "$bad" ]; then
+            echo "::error::Not mirrored: these commits have an email address that is not a GitHub noreply address, and the mirror would make it public:" $bad
+            exit 1
+          fi
+
+      - name: No home-folder paths in files or commit messages
+        run: |
+          hits=$(git log -p --format='commit %h%n%B' HEAD \
+            | grep -E '(/home/|/Users/)[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\|/tmp/claude-[0-9]+/' | head -20 || true)
+          if [ -n "$hits" ]; then
+            printf '%s\n' "$hits"
+            echo "::error::Not mirrored: main's history has the home-folder or scratchpad paths above."
+            exit 1
+          fi
+
+      - name: Push main
+        env:
+          KEY: ${{ secrets.PUBLIC_MIRROR_KEY }}
+          REPO: ${{ vars.PUBLIC_MIRROR_REPO }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::The secret PUBLIC_MIRROR_KEY is not set."; exit 1; fi
+          key="$RUNNER_TEMP/mirror_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" > "$key"
+          chmod 600 "$key"
+          # GitHub's published host key (https://api.github.com/meta), so the push can only go to GitHub.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+            > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          # A plain push. If main's history is ever rewritten, this fails rather than overwrite the
+          # public history; force-push the public repo by hand then.
+          git push "git@github.com:$REPO.git" HEAD:refs/heads/main
