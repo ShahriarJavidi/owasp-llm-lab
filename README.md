@@ -130,12 +130,10 @@ docker run --rm -p 127.0.0.1:8000:8000 -e ANTHROPIC_API_KEY \
   --cap-drop ALL --security-opt no-new-privileges --init owasp-llm-lab
 ```
 
-To skip the build, use the image CI publishes from `main`, for x86 (amd64) and ARM (arm64);
-`docker pull` picks the one for your machine. While the image is private, log in first with a
-GitHub token that has the `read:packages` scope:
+To skip the build, use the public image CI publishes from `main`, for x86 (amd64) and ARM
+(arm64); `docker pull` picks the one for your machine, and no login is needed:
 
 ```bash
-docker login ghcr.io -u YOUR_GITHUB_USER
 docker pull ghcr.io/shapo-labs/llm-security-lab:latest
 docker tag ghcr.io/shapo-labs/llm-security-lab:latest owasp-llm-lab
 docker compose up -d     # no --build: compose uses the image you just tagged
