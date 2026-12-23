@@ -246,6 +246,7 @@ compose.yaml         ports (127.0.0.1 only), API key from .env/shell, isolation,
                      scan it; on main, publish both to ghcr.io
   mirror.yml         on main: copy main, and only main, to the public repo
 ruff.toml, .gitleaks.toml, .trivyignore.yaml   settings for the lint, secret and image scans
+LICENSE              MIT
 ```
 
 ### Adding or changing a lab
@@ -260,3 +261,7 @@ happened. Register the lab in `app/labs/__init__.py`.
 > `app/static/app.js` → `renderUnsafe()` and the `html_unsafe` path are **intentionally
 > vulnerable**. They're only used for vulnerable-mode replies in LLM01 and LLM10. Don't
 > copy them into real apps.
+
+## License
+
+MIT, © 2026 Shahriar Javidi and Pouya Poorjafar. See [LICENSE](LICENSE).

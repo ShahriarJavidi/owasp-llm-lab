@@ -30,6 +30,7 @@ RUN pip install -r requirements.txt
 RUN useradd --create-home --uid 1000 lab
 COPY app ./app
 COPY tests ./tests
+COPY LICENSE ./
 RUN mkdir runtime && chown lab:lab runtime
 USER lab
 

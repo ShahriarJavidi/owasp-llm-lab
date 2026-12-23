@@ -4,5 +4,6 @@
 !app/
 !tests/
 !requirements.txt
+!LICENSE
 **/__pycache__
 **/*.pyc
